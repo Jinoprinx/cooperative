@@ -28,10 +28,12 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { user, isMainAdmin, loading, logout } = useAuth();
   const { tenant } = useTenant();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [billingInfo, setBillingInfo] = useState<any>(null);
+  const [initializingPay, setInitializingPay] = useState(false);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== 'admin')) {
@@ -39,7 +41,7 @@ export default function AdminLayout({
     }
   }, [loading, user, router]);
 
-  // Subscription suspension guard
+  // Subscription suspension guard & billing banner data
   // Check billing status after the user is confirmed as admin.
   // The /admin/suspended page is excluded to prevent an infinite loop.
   useEffect(() => {
@@ -52,6 +54,9 @@ export default function AdminLayout({
         const res = await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/admin/stats`, {
           headers: { Authorization: `Bearer ${token}` }
         });
+        if (res.data.billing) {
+          setBillingInfo(res.data.billing);
+        }
         if (res.data.billing?.subscriptionStatus === 'suspended') {
           router.push('/admin/suspended');
         }
@@ -62,6 +67,25 @@ export default function AdminLayout({
 
     checkSubscription();
   }, [loading, user, pathname, router]);
+
+  const handlePayFromBanner = async () => {
+    try {
+      setInitializingPay(true);
+      const token = localStorage.getItem('token');
+      const res = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/billing/initialize`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (res.data?.checkoutUrl) {
+        window.location.href = res.data.checkoutUrl;
+      }
+    } catch (err) {
+      console.error('Banner billing init failed:', err);
+    } finally {
+      setInitializingPay(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -284,6 +308,47 @@ export default function AdminLayout({
         </div>
 
         <main className="flex-1 relative z-10 w-full min-w-0 overflow-x-hidden">
+          {billingInfo && pathname !== '/admin/suspended' && (
+            <>
+              {(billingInfo.subscriptionStatus === 'grace_period' || (billingInfo.tier !== 'free' && billingInfo.platformDues > 0)) && (
+                <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 sm:px-8 py-3">
+                  <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="text-xs sm:text-sm text-amber-200 font-medium">
+                      <span className="font-black uppercase tracking-wider text-amber-400 mr-2">
+                        {billingInfo.subscriptionStatus === 'grace_period' ? 'Grace Period Active:' : 'Payment Due:'}
+                      </span>
+                      Your cooperative has <strong>{billingInfo.memberCount}</strong> active members (free limit: {billingInfo.freeThreshold ?? 30}).{' '}
+                      Monthly service due: <strong>₦{(billingInfo.platformDues || 0).toLocaleString()}</strong>.
+                      {billingInfo.gracePeriodUntil && (
+                        <> Grace ends {new Date(billingInfo.gracePeriodUntil).toLocaleDateString('en-GB')}.</>
+                      )}
+                    </div>
+                    {isMainAdmin ? (
+                      <button
+                        onClick={handlePayFromBanner}
+                        disabled={initializingPay}
+                        className="shrink-0 bg-amber-500 hover:bg-amber-400 text-black font-black text-xs uppercase tracking-wider px-4 py-2 rounded-xl transition-colors disabled:opacity-50"
+                      >
+                        {initializingPay ? 'Connecting...' : 'Pay Now'}
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                        Notify Main Admin to Pay
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+              {billingInfo.tier === 'free' && billingInfo.memberCount >= 28 && billingInfo.memberCount <= (billingInfo.freeThreshold ?? 30) && (
+                <div className="bg-primary/10 border-b border-primary/20 px-4 sm:px-8 py-2.5">
+                  <div className="max-w-7xl mx-auto text-xs text-primary-text font-medium">
+                    <span className="font-black uppercase tracking-wider text-primary mr-2">Free Tier Limit:</span>
+                    You have <strong>{billingInfo.memberCount}/{billingInfo.freeThreshold ?? 30}</strong> free active members. Adding member #{(billingInfo.freeThreshold ?? 30) + 1} activates monthly billing (₦{billingInfo.memberMonthlyRate ?? 300}/member).
+                  </div>
+                </div>
+              )}
+            </>
+          )}
           <div className="py-4 sm:py-8 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full min-w-0">
             {children}
           </div>
