@@ -68,9 +68,19 @@ export default function Register() {
     setIsLoading(true);
     setError(null);
     try {
+      let resolvedTenantId = tenantDetails ? ((tenantDetails as any).id || (tenantDetails as any)._id) : null;
+      if (tenant && !resolvedTenantId) {
+        const resolved = await api.get(`/tenants/resolve?subdomain=${encodeURIComponent(tenant.subdomain)}`);
+        resolvedTenantId = resolved.data?.id || resolved.data?._id || null;
+      }
+      if (!resolvedTenantId) {
+        setError('Could not load cooperative details. Please try again.');
+        setShowCompletionModal(false);
+        return;
+      }
       const payload: any = {
         idToken: googleIdToken,
-        tenantId: tenantDetails ? (tenantDetails as any).id || (tenantDetails as any)._id : null,
+        tenantId: resolvedTenantId,
         phoneNumber: googlePhone,
       };
       if (googleRefName || googleRefPhone) {
@@ -132,16 +142,27 @@ export default function Register() {
     setIsLoading(true);
     setError(null);
     try {
+      let resolvedTenantId = tenantDetails ? ((tenantDetails as any).id || (tenantDetails as any)._id) : undefined;
+      if (tenant && !resolvedTenantId) {
+        const resolved = await api.get(`/tenants/resolve?subdomain=${encodeURIComponent(tenant.subdomain)}`);
+        resolvedTenantId = resolved.data?.id || resolved.data?._id;
+      }
+      if (tenant && !resolvedTenantId) {
+        setError('Could not load cooperative details. Please check your connection and try again.');
+        return;
+      }
+
+      const localPhone = phone.trim().replace(/^0+/, '');
       // Differentiate endpoint and payload based on whether we are joining or creating
       const endpoint = tenant ? '/auth/register/member' : '/auth/register';
       const payload: any = {
-        firstName,
-        lastName,
-        email,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim().toLowerCase(),
         password,
-        phoneNumber: `${formData.countryCode}${phone}`,
+        phoneNumber: `${formData.countryCode}${localPhone}`,
         // Include tenantId if joining an existing one
-        ...(tenant && tenantDetails && { tenantId: (tenantDetails as any).id || (tenantDetails as any)._id }),
+        ...(tenant && resolvedTenantId && { tenantId: resolvedTenantId }),
         // Include coop specific fields if registering a new one
         ...(!tenant && { coopName, subdomain, superAdminKey })
       };
@@ -157,7 +178,7 @@ export default function Register() {
       
       router.replace({
         pathname: '/(auth)/verify-email',
-        params: { email }
+        params: { email: email.trim().toLowerCase() }
       });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Registration failed. Please try again.');
