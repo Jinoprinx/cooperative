@@ -94,5 +94,9 @@ export interface AdminStats {
     platformDues?: number;
     subscriptionStatus: string;
     nextBillingDate?: string;
+    gracePeriodUntil?: string;
+    memberMonthlyRate?: number;
+    memberCount?: number;
+    freeThreshold?: number;
   };
 }

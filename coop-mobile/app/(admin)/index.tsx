@@ -21,16 +21,33 @@ export default function AdminDashboard() {
   const params = useLocalSearchParams();
 
   React.useEffect(() => {
+    if (stats?.billing?.subscriptionStatus === 'suspended') {
+      router.replace('/(admin)/suspended');
+    }
+  }, [stats?.billing?.subscriptionStatus]);
+
+  React.useEffect(() => {
     if (params.payment === 'success') {
-      Alert.alert('Payment Successful', 'Your cooperative subscription has been updated.');
-      refetch();
-      router.setParams({ payment: undefined });
+      const ref = (params.reference || params.trxref) as string | undefined;
+      const finishPayment = async () => {
+        if (ref) {
+          try {
+            await api.get(`/billing/verify/${encodeURIComponent(ref)}`);
+          } catch {
+            // Webhook may have already processed
+          }
+        }
+        Alert.alert('Payment Successful', 'Your cooperative subscription has been updated.');
+        refetch();
+        router.setParams({ payment: undefined, reference: undefined, trxref: undefined });
+      };
+      finishPayment();
     } else if (params.payment === 'failed' || params.payment === 'error') {
       Alert.alert('Payment Failed', 'There was an issue processing your payment. Please try again.');
       refetch();
       router.setParams({ payment: undefined });
     }
-  }, [params.payment]);
+  }, [params.payment, params.reference, params.trxref]);
 
   const [isUnlocked, setIsUnlocked] = React.useState(false);
   const [showPinModal, setShowPinModal] = React.useState(false);
@@ -201,6 +218,45 @@ export default function AdminDashboard() {
             </>
           )}
         </Card>
+
+        {/* Billing Enforcement & Limit Banners (Visible to all admins) */}
+        {stats?.billing && (stats.billing.subscriptionStatus === 'grace_period' || (stats.billing.tier !== 'free' && (stats.billing.platformDues ?? 0) > 0)) && (
+          <View className="bg-amber-500/15 border border-amber-500/30 p-4 rounded-2xl mb-6">
+            <Text className="text-amber-500 font-black text-xs uppercase tracking-wider mb-1">
+              {stats.billing.subscriptionStatus === 'grace_period' ? 'Grace Period Active' : 'Subscription Payment Due'}
+            </Text>
+            <Text className="text-foreground/80 text-xs leading-5 mb-3">
+              Your cooperative has {stats.billing.memberCount ?? stats.activeMembers} active members (free limit: {stats.billing.freeThreshold ?? 30}). Monthly dues: {formatCurrency(stats.billing.platformDues ?? stats.billing.platformBalance)}.
+              {stats.billing.gracePeriodUntil ? ` Grace ends ${new Date(stats.billing.gracePeriodUntil).toLocaleDateString('en-GB')}.` : ''}
+            </Text>
+            {isMainAdmin ? (
+              <TouchableOpacity
+                onPress={handlePayBills}
+                disabled={isProcessingPayment}
+                className="bg-amber-500 py-2.5 px-4 rounded-xl items-center"
+              >
+                <Text className="text-black font-black text-xs uppercase tracking-wider">
+                  {isProcessingPayment ? 'Connecting...' : 'Pay Now'}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text className="text-amber-500 text-[11px] font-bold">
+                Notify your Main Admin to complete payment.
+              </Text>
+            )}
+          </View>
+        )}
+
+        {stats?.billing && stats.billing.tier === 'free' && (stats.billing.memberCount ?? stats.activeMembers) >= 28 && (stats.billing.memberCount ?? stats.activeMembers) <= (stats.billing.freeThreshold ?? 30) && (
+          <View className="bg-primary/10 border border-primary/20 p-4 rounded-2xl mb-6">
+            <Text className="text-primary font-black text-xs uppercase tracking-wider mb-1">
+              Approaching Free Tier Limit
+            </Text>
+            <Text className="text-foreground/80 text-xs leading-5">
+              You have {stats.billing.memberCount ?? stats.activeMembers}/{stats.billing.freeThreshold ?? 30} free active members. Adding member #{(stats.billing.freeThreshold ?? 30) + 1} activates monthly billing ({formatCurrency(stats.billing.memberMonthlyRate ?? 300)}/member).
+            </Text>
+          </View>
+        )}
 
         {/* Subscription Tier Info (Main Admin Only) */}
         {isMainAdmin && stats?.billing && (

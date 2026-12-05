@@ -1,16 +1,25 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import { View, ActivityIndicator } from 'react-native';
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTenant } from '../../context/TenantContext';
 import { useTheme } from '../../context/ThemeContext';
+import { setSubscriptionSuspendedHandler } from '../../lib/api';
 
 export default function AdminLayout() {
   const { tenant, isLoading: isTenantLoading } = useTenant();
   const { colorScheme, primaryColor } = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 12);
+
+  useEffect(() => {
+    setSubscriptionSuspendedHandler(() => {
+      router.replace('/(admin)/suspended');
+    });
+    return () => setSubscriptionSuspendedHandler(null);
+  }, [router]);
 
   const tabColors = useMemo(() => ({
     headerBg: colorScheme === 'dark' ? '#050505' : '#ffffff',
@@ -108,6 +117,13 @@ export default function AdminLayout() {
       />
       <Tabs.Screen
         name="member-ledger"
+        options={{
+          href: null,
+          headerShown: false,
+        }}
+      />
+      <Tabs.Screen
+        name="suspended"
         options={{
           href: null,
           headerShown: false,

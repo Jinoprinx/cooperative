@@ -2,6 +2,12 @@ import axios, { AxiosError } from 'axios';
 import { storage } from './storage';
 import { Config } from '../constants/config';
 
+let onSubscriptionSuspended: (() => void) | null = null;
+
+export const setSubscriptionSuspendedHandler = (handler: (() => void) | null) => {
+  onSubscriptionSuspended = handler;
+};
+
 export const api = axios.create({
   baseURL: Config.API_BASE_URL,
   timeout: 30000,
@@ -75,6 +81,10 @@ api.interceptors.response.use(
         // The app will react to the missing token in SecureStore
         return Promise.reject(error);
       }
+    }
+
+    if (error.response.status === 402 && onSubscriptionSuspended) {
+      onSubscriptionSuspended();
     }
 
     if (error.response.status >= 500) {
