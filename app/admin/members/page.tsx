@@ -85,6 +85,11 @@ export default function Members() {
       setMembers([...members, response.data.member]);
       setNewMember({ firstName: '', lastName: '', accountNumber: '', joinDate: '', accountBalance: 0, phoneNumber: '', email: '' });
       setShowAddModal(false);
+      if (response.data?.billingNotice?.requiresBilling) {
+        alert(
+          `Notice: Your cooperative now has ${response.data.billingNotice.memberCount} active members (exceeding the 30-member free limit). Monthly subscription of ₦${(response.data.billingNotice.monthlyDues || 0).toLocaleString()} is now active. Please pay within the 3-day grace period to avoid suspension.`
+        );
+      }
     } catch (error: any) {
       console.error('Error adding member:', error);
       alert(error.response?.data?.message || 'Failed to enrol member. Please check your connection and try again.');

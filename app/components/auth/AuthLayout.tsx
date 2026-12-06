@@ -55,7 +55,7 @@ export default function AuthLayout({
       >
         <div className="card-premium bg-surface backdrop-blur-[40px] border border-border px-5 py-8 sm:p-12 rounded-[2.5rem] shadow-2xl relative group">
           <div className="absolute -inset-[1px] bg-gradient-to-br from-primary/10 to-transparent rounded-[2.5rem] -z-10 opacity-50" />
-          
+
           <div className="text-center mb-10">
             <Link href="/" className="inline-flex items-center space-x-3 mb-10 group/logo">
               <div className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center transform group-hover:rotate-12 transition-transform duration-500 shadow-[0_0_30px_rgba(245,158,11,0.2)]">
@@ -75,7 +75,7 @@ export default function AuthLayout({
                 )}
               </span>
             </Link>
-            
+
             <h2 className="text-3xl sm:text-4xl font-black tracking-tighter text-primary-text mb-4">
               {title}
             </h2>
@@ -91,7 +91,7 @@ export default function AuthLayout({
               )}
             </p>
           </div>
-          
+
           <div className="relative">
             {children}
           </div>
@@ -99,9 +99,9 @@ export default function AuthLayout({
 
         <div className="mt-10 text-center animate-fade-in">
           <div className="text-[10px] text-tertiary-text font-black uppercase tracking-[0.4em] italic flex items-center justify-center gap-4">
-             <div className="w-8 h-px bg-border" />
-             &copy; {new Date().getFullYear()} COOPERATIVE CORE
-             <div className="w-8 h-px bg-border" />
+            <div className="w-8 h-px bg-border" />
+            &copy; {new Date().getFullYear()} COOPERATIVE CORE
+            <div className="w-8 h-px bg-border" />
           </div>
         </div>
       </motion.div>

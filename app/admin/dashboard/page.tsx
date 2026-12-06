@@ -59,17 +59,31 @@ export default function AdminDashboard() {
 
   const searchParams = useSearchParams();
   const paymentStatus = searchParams.get('payment');
+  const paymentReference = searchParams.get('reference') || searchParams.get('trxref');
 
   useEffect(() => {
     if (paymentStatus === 'success') {
-      toast.success('Subscription payment successful!', {
-        duration: 5000,
-        position: 'top-center',
-      });
-      // Optionally clean up the URL
-      window.history.replaceState({}, '', window.location.pathname);
+      const verifyIfNeeded = async () => {
+        if (paymentReference) {
+          try {
+            const token = localStorage.getItem('token');
+            await axios.get(
+              `${process.env.NEXT_PUBLIC_API_URL}/billing/verify/${encodeURIComponent(paymentReference)}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+          } catch {
+            // Webhook may already have processed or will process shortly
+          }
+        }
+        toast.success('Subscription payment successful!', {
+          duration: 5000,
+          position: 'top-center',
+        });
+        window.history.replaceState({}, '', window.location.pathname);
+      };
+      verifyIfNeeded();
     }
-  }, [paymentStatus]);
+  }, [paymentStatus, paymentReference]);
 
   const fetchData = useCallback(async (showLoadingSpinner = true) => {
     try {
@@ -359,11 +373,18 @@ export default function AdminDashboard() {
         payload.initialLoanBalance = initialLoanBalance ? Number(initialLoanBalance) : 0;
       }
 
-      await axios.put(
+      const approveRes = await axios.put(
         `${process.env.NEXT_PUBLIC_API_URL}/admin/registrations/${userId}/approve`,
         payload,
         config
       );
+
+      if (approveRes.data?.billingNotice?.requiresBilling) {
+        toast.error(
+          `Cooperative now has ${approveRes.data.billingNotice.memberCount} active members (> 30 free limit). Monthly billing of ₦${(approveRes.data.billingNotice.monthlyDues || 0).toLocaleString()} is now active.`,
+          { duration: 8000 }
+        );
+      }
 
       setPendingRegistrations((prevRegistrations) =>
         prevRegistrations.filter((user) => user._id !== userId)

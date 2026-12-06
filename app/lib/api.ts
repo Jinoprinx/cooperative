@@ -55,6 +55,13 @@ api.interceptors.response.use(
       }
     }
 
+    // Handle subscription suspension
+    if (error.response.status === 402) {
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin/suspended')) {
+        window.location.href = '/admin/suspended';
+      }
+    }
+
     // Handle server errors
     if (error.response.status >= 500) {
       console.error('Server error:', error.response.data);

@@ -29,6 +29,17 @@ interface ExtendedLoan extends Loan {
     status: 'pending' | 'approved' | 'rejected';
     rejectionReason?: string;
   }>;
+  createdAt?: string;
+  durationMonths?: number;
+  interestRate?: number;
+  approvalDate?: string;
+  startDate?: string;
+  endDate?: string;
+  repaymentHistory?: Array<{
+    date: string;
+    amount: number;
+    reference?: string;
+  }>;
 }
 
 import { useTheme } from '../../context/ThemeContext';

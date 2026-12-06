@@ -79,7 +79,7 @@ export default function Members() {
     mutationFn: async ({ userId, initialDepositAmount, initialLoanBalance }: { userId: string, initialDepositAmount: number, initialLoanBalance: number }) => {
       return api.put(`/admin/registrations/${userId}/approve`, { initialDepositAmount, initialLoanBalance });
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ['admin-pending-registrations'] });
       queryClient.invalidateQueries({ queryKey: ['admin-members'] });
       queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
@@ -87,7 +87,15 @@ export default function Members() {
       setSelectedUser(null);
       setInitialDeposit('0');
       setInitialLoan('0');
-      Alert.alert('Success', 'Member approved successfully');
+      const notice = res?.data?.billingNotice;
+      if (notice?.requiresBilling) {
+        Alert.alert(
+          'Subscription Billing Active',
+          `Member approved! Your cooperative now has ${notice.memberCount} active members (> 30 free limit). Monthly dues of ₦${(notice.monthlyDues || 0).toLocaleString()} are now active.`
+        );
+      } else {
+        Alert.alert('Success', 'Member approved successfully');
+      }
     },
     onError: (err: any) => {
       Alert.alert('Error', err.response?.data?.message || 'Failed to approve member');
@@ -101,7 +109,7 @@ export default function Members() {
         accountBalance: parseFloat(data.accountBalance) || 0
       });
     },
-    onSuccess: () => {
+    onSuccess: (res: any) => {
       queryClient.invalidateQueries({ queryKey: ['admin-members'] });
       queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
       setIsEnrollModalVisible(false);
@@ -113,7 +121,15 @@ export default function Members() {
         joinDate: new Date().toISOString().split('T')[0], 
         accountBalance: '0' 
       });
-      Alert.alert('Success', 'Manual member enrolled successfully');
+      const notice = res?.data?.billingNotice;
+      if (notice?.requiresBilling) {
+        Alert.alert(
+          'Subscription Billing Active',
+          `Manual member enrolled! Your cooperative now has ${notice.memberCount} active members (> 30 free limit). Monthly dues of ₦${(notice.monthlyDues || 0).toLocaleString()} are now active.`
+        );
+      } else {
+        Alert.alert('Success', 'Manual member enrolled successfully');
+      }
     },
     onError: (err: any) => {
       Alert.alert('Error', err.response?.data?.message || 'Failed to enroll member');
@@ -689,13 +705,13 @@ export default function Members() {
               <View className="flex-row space-x-4">
                 <Input 
                   label="First Name"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   value={newMember.firstName}
                   onChangeText={(val) => setNewMember({...newMember, firstName: val})}
                 />
                 <Input 
                   label="Last Name"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   value={newMember.lastName}
                   onChangeText={(val) => setNewMember({...newMember, lastName: val})}
                 />
@@ -716,13 +732,13 @@ export default function Members() {
               <View className="flex-row space-x-4">
                 <Input 
                   label="Join Date (YYYY-MM-DD)"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   value={newMember.joinDate}
                   onChangeText={(val) => setNewMember({...newMember, joinDate: val})}
                 />
                 <Input 
                   label="Opening Balance (₦)"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   keyboardType="numeric"
                   value={newMember.accountBalance}
                   onChangeText={(val) => setNewMember({...newMember, accountBalance: val})}
