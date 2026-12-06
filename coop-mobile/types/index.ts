@@ -11,6 +11,8 @@ export interface User {
   role: 'member' | 'admin' | 'super-admin';
   isVerified: boolean;
   profileImage?: string;
+  profileImageUrl?: string;
+  joinDate?: string;
   tenantId?: string;
   isMainAdmin?: boolean;
   hasPin?: boolean;
