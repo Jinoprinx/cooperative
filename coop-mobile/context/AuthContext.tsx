@@ -39,6 +39,8 @@ interface AuthContextType extends AuthState {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isMainAdmin: boolean;
+  login: (email: string, password: string, tenantId?: string) => Promise<void>;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   setBiometrics: (enabled: boolean) => Promise<void>;
   unlockApp: () => Promise<boolean>;
@@ -50,7 +52,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // Hook to handle protected routes and redirection logic centrally
 // Redirection from dashboard to landing on sign-out is handled by the Stack key-reset in app/_layout.tsx
 function useProtectedRoute(authState: AuthState, isAuthenticated: boolean) {
-  const segments = useSegments();
+  const segments = useSegments() as string[];
   const router = useRouter();
   const { tenant, isLoading: isTenantLoading } = useTenant();
 
@@ -199,11 +201,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       console.log('Logout starting...');
       await storage.clearAll();
-      setAuthState({
+      setAuthState(prev => ({
+        ...prev,
         token: null,
         user: null,
         isLoading: false,
-      });
+        isAppLocked: false,
+      }));
       Sentry.setUser(null);
       console.log('Logout state cleared');
     } catch (error) {
@@ -285,6 +289,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         handleGoogleAuthSuccess,
         logout,
         refreshUser,
+        setBiometrics,
+        unlockApp,
       }}
     >
       {children}
