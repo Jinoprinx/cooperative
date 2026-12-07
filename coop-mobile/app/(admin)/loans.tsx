@@ -29,6 +29,17 @@ interface ExtendedLoan extends Loan {
     status: 'pending' | 'approved' | 'rejected';
     rejectionReason?: string;
   }>;
+  createdAt?: string;
+  durationMonths?: number;
+  interestRate?: number;
+  approvalDate?: string;
+  startDate?: string;
+  endDate?: string;
+  repaymentHistory?: Array<{
+    date: string;
+    amount: number;
+    reference?: string;
+  }>;
 }
 
 import { useTheme } from '../../context/ThemeContext';
@@ -95,8 +106,8 @@ export default function AdminLoans() {
   };
 
   const isLoading = isLoansLoading || isPendingLoading;
-  const currentData = activeTab === 'active' 
-    ? allLoans?.filter(l => ['active', 'approved', 'completed'].includes(l.status)) 
+  const currentData = activeTab === 'active'
+    ? allLoans?.filter(l => ['active', 'approved', 'completed'].includes(l.status))
     : pendingLoans;
 
   const getStatusColor = (status: string) => {
@@ -113,13 +124,13 @@ export default function AdminLoans() {
     <SafeAreaView className="flex-1 bg-background" edges={['left', 'right']}>
       <View className="px-6 pt-4 pb-2">
         <View className="flex-row bg-surface p-1 rounded-2xl mb-6">
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={() => setActiveTab('active')}
             className={`flex-1 py-3 rounded-xl items-center ${activeTab === 'active' ? 'bg-primary' : ''}`}
           >
             <Text className={`font-bold ${activeTab === 'active' ? 'text-white' : 'text-foreground/40'}`}>Registry</Text>
           </TouchableOpacity>
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={() => setActiveTab('pending')}
             className={`flex-1 py-3 rounded-xl items-center ${activeTab === 'pending' ? 'bg-primary' : ''}`}
           >
@@ -135,13 +146,13 @@ export default function AdminLoans() {
         </View>
       </View>
 
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={{ padding: 24, paddingBottom: 100 }}
         refreshControl={<RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={primaryColor} />}
       >
         {currentData?.map((loan) => (
-          <TouchableOpacity 
-            key={loan._id} 
+          <TouchableOpacity
+            key={loan._id}
             onPress={() => handleLoanPress(loan)}
             className="bg-surface border border-border rounded-3xl p-5 mb-4"
           >
@@ -152,11 +163,11 @@ export default function AdminLoans() {
                 </Text>
                 <Text className="text-foreground/50 text-xs font-medium">Applied: {formatDate(loan.createdAt)}</Text>
               </View>
-              <View 
+              <View
                 className="px-3 py-1 rounded-full border"
                 style={{ backgroundColor: `${getStatusColor(loan.status)}10`, borderColor: `${getStatusColor(loan.status)}20` }}
               >
-                <Text 
+                <Text
                   className="text-[10px] font-black uppercase tracking-widest"
                   style={{ color: getStatusColor(loan.status) }}
                 >
@@ -183,8 +194,8 @@ export default function AdminLoans() {
             {['active', 'approved'].includes(loan.status) && (
               <View className="mt-4 pt-4 border-t border-border/50">
                 <View className="h-1.5 w-full bg-foreground/5 rounded-full overflow-hidden mb-2">
-                  <View 
-                    className="h-full bg-primary rounded-full" 
+                  <View
+                    className="h-full bg-primary rounded-full"
                     style={{ width: `${getLoanProgress(loan.amountPaid, loan.totalRepayment)}%` }}
                   />
                 </View>
@@ -214,18 +225,18 @@ export default function AdminLoans() {
         <View className="flex-1 justify-end bg-black/60">
           <View className="bg-surface rounded-t-[3rem] p-8 pb-12 border-t border-border max-h-[90%]">
             <View className="w-12 h-1.5 bg-foreground/10 rounded-full self-center mb-8" />
-            
+
             <ScrollView showsVerticalScrollIndicator={false}>
               <View className="flex-row justify-between items-center mb-6">
                 <View>
                   <Text className="text-foreground/50 text-[10px] font-black uppercase tracking-widest mb-1">Loan Details</Text>
                   <Text className="text-foreground font-black text-2xl">{selectedLoan?.user?.firstName} {selectedLoan?.user?.lastName}</Text>
                 </View>
-                <View 
+                <View
                   className="px-3 py-1 rounded-full border"
                   style={{ backgroundColor: `${getStatusColor(selectedLoan?.status || '')}10`, borderColor: `${getStatusColor(selectedLoan?.status || '')}20` }}
                 >
-                  <Text 
+                  <Text
                     className="text-[10px] font-black uppercase tracking-widest"
                     style={{ color: getStatusColor(selectedLoan?.status || '') }}
                   >
@@ -297,12 +308,12 @@ export default function AdminLoans() {
                       <Text className="text-foreground/30 text-[10px]">{surety.user.phoneNumber}</Text>
                     </View>
                     <View className="flex-row items-center">
-                      <MaterialCommunityIcons 
-                        name={surety.status === 'approved' ? 'check-circle' : surety.status === 'rejected' ? 'close-circle' : 'clock-outline'} 
-                        size={16} 
-                        color={surety.status === 'approved' ? '#10b981' : surety.status === 'rejected' ? '#ef4444' : '#f59e0b'} 
+                      <MaterialCommunityIcons
+                        name={surety.status === 'approved' ? 'check-circle' : surety.status === 'rejected' ? 'close-circle' : 'clock-outline'}
+                        size={16}
+                        color={surety.status === 'approved' ? '#10b981' : surety.status === 'rejected' ? '#ef4444' : '#f59e0b'}
                       />
-                      <Text 
+                      <Text
                         className="text-[10px] font-black uppercase ml-1.5"
                         style={{ color: surety.status === 'approved' ? '#10b981' : surety.status === 'rejected' ? '#ef4444' : '#f59e0b' }}
                       >
@@ -334,14 +345,14 @@ export default function AdminLoans() {
 
               {selectedLoan?.status === 'pending' && (
                 <View className="flex-row space-x-4">
-                  <Button 
-                    title="Reject" 
+                  <Button
+                    title="Reject"
                     variant="outline"
                     className="flex-1 border-rose-500/30"
                     onPress={() => updateStatusMutation.mutate({ loanId: selectedLoan._id, status: 'rejected' })}
                   />
-                  <Button 
-                    title="Approve Loan" 
+                  <Button
+                    title="Approve Loan"
                     className="flex-1"
                     isLoading={updateStatusMutation.isPending}
                     onPress={() => updateStatusMutation.mutate({ loanId: selectedLoan._id, status: 'approved' })}
@@ -349,8 +360,8 @@ export default function AdminLoans() {
                 </View>
               )}
 
-              <Button 
-                title="Close" 
+              <Button
+                title="Close"
                 variant="ghost"
                 className="mt-4"
                 onPress={() => setIsDetailsVisible(false)}
