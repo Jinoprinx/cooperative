@@ -189,7 +189,7 @@ export default function AdminSettings() {
               keyboardType="numeric"
               maxLength={4}
               secureTextEntry
-              containerStyle="flex-1"
+              containerClassName="flex-1"
               value={pin}
               onChangeText={setPin}
             />
@@ -199,7 +199,7 @@ export default function AdminSettings() {
               keyboardType="numeric"
               maxLength={4}
               secureTextEntry
-              containerStyle="flex-1"
+              containerClassName="flex-1"
               value={confirmPin}
               onChangeText={setConfirmPin}
             />

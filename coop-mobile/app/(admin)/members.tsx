@@ -689,13 +689,13 @@ export default function Members() {
               <View className="flex-row space-x-4">
                 <Input 
                   label="First Name"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   value={newMember.firstName}
                   onChangeText={(val) => setNewMember({...newMember, firstName: val})}
                 />
                 <Input 
                   label="Last Name"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   value={newMember.lastName}
                   onChangeText={(val) => setNewMember({...newMember, lastName: val})}
                 />
@@ -716,13 +716,13 @@ export default function Members() {
               <View className="flex-row space-x-4">
                 <Input 
                   label="Join Date (YYYY-MM-DD)"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   value={newMember.joinDate}
                   onChangeText={(val) => setNewMember({...newMember, joinDate: val})}
                 />
                 <Input 
                   label="Opening Balance (₦)"
-                  containerStyle="flex-1"
+                  containerClassName="flex-1"
                   keyboardType="numeric"
                   value={newMember.accountBalance}
                   onChangeText={(val) => setNewMember({...newMember, accountBalance: val})}
