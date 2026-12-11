@@ -19,18 +19,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         setMounted(true);
 
-        // Get theme from localStorage or system preference
+        // Get theme from localStorage or default to dark
         const storedTheme = localStorage.getItem('theme') as Theme | null;
 
-        if (storedTheme) {
+        if (storedTheme === 'light' || storedTheme === 'dark') {
             setThemeState(storedTheme);
             applyTheme(storedTheme);
         } else {
-            // Check system preference
-            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            const systemTheme: Theme = prefersDark ? 'dark' : 'light';
-            setThemeState(systemTheme);
-            applyTheme(systemTheme);
+            setThemeState('dark');
+            applyTheme('dark');
         }
     }, []);
 

@@ -6,7 +6,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { FiAlertCircle, FiArrowRight, FiEye, FiEyeOff } from 'react-icons/fi';
 import AuthLayout from '@/app/components/auth/AuthLayout';
+
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -19,6 +23,8 @@ export default function AdminLogin() {
   const router = useRouter();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
 
   const {
     register,
@@ -49,56 +55,84 @@ export default function AdminLogin() {
       title="Admin Login"
       subtitle="Access administrative console"
     >
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {error && (
-          <div className="rounded-2xl bg-red-500/10 border border-red-500/20 p-4 animate-shake">
-            <div className="text-xs font-black uppercase tracking-widest text-red-500 text-center">{error}</div>
-          </div>
-        )}
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        <AnimatePresence initial={false}>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: shouldReduceMotion ? 0 : -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -6 }}
+              transition={{ duration: 0.18, ease: EASE_OUT }}
+              role="alert"
+              className="rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-3 flex items-start gap-2.5"
+            >
+              <FiAlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+              <p className="text-xs font-medium text-red-500 leading-relaxed">{error}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="space-y-4">
-          <div className="relative group/field">
-            <span className="absolute top-2 left-6 text-[8px] font-black text-tertiary-text uppercase tracking-[0.2em] group-focus-within/field:text-primary transition-colors">Credential ID</span>
+          <div>
+            <label htmlFor="email" className="block text-xs font-semibold text-secondary-text mb-1.5">
+              Email Address
+            </label>
             <input
+              id="email"
               type="email"
               autoComplete="email"
-              className={`w-full bg-surface border rounded-2xl p-6 pt-8 text-primary-text outline-none focus:border-primary transition-all font-bold ${
-                errors.email ? 'border-red-500/50' : 'border-border'
-              }`}
-              placeholder="Email address"
+              className={`input-apple ${errors.email ? 'input-apple-error' : ''}`}
+              placeholder="admin@cooperative.io"
               {...register('email')}
             />
             {errors.email && (
-              <p className="mt-1 text-[10px] font-black text-red-500 uppercase tracking-widest ml-4">{errors.email.message}</p>
+              <p className="mt-1.5 text-xs font-medium text-red-500">{errors.email.message}</p>
             )}
           </div>
 
-          <div className="relative group/field">
-            <span className="absolute top-2 left-6 text-[8px] font-black text-tertiary-text uppercase tracking-[0.2em] group-focus-within/field:text-primary transition-colors">Access Vector</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              className={`w-full bg-surface border rounded-2xl p-6 pt-8 text-primary-text outline-none focus:border-primary transition-all font-bold ${
-                errors.password ? 'border-red-500/50' : 'border-border'
-              }`}
-              placeholder="Password"
-              {...register('password')}
-            />
+          <div>
+            <label htmlFor="password" className="block text-xs font-semibold text-secondary-text mb-1.5">
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                className={`input-apple !pr-10 ${errors.password ? 'input-apple-error' : ''}`}
+                placeholder="Enter your password"
+                {...register('password')}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-tertiary-text hover:text-primary-text transition-colors btn-tactile"
+              >
+                {showPassword ? <FiEyeOff className="w-4 h-4" /> : <FiEye className="w-4 h-4" />}
+              </button>
+            </div>
             {errors.password && (
-              <p className="mt-1 text-[10px] font-black text-red-500 uppercase tracking-widest ml-4">{errors.password.message}</p>
+              <p className="mt-1.5 text-xs font-medium text-red-500">{errors.password.message}</p>
             )}
           </div>
         </div>
 
-        <div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full btn-primary py-5 rounded-2xl text-xs font-black uppercase tracking-[0.4em] shadow-none border-none disabled:opacity-50"
-          >
-            {loading ? 'Authenticating...' : 'Initiate Login'}
-          </button>
-        </div>
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full btn-primary btn-tactile !rounded-xl !py-3 text-sm font-semibold relative disabled:opacity-50"
+        >
+          <span className={loading ? 'opacity-0' : 'opacity-100 inline-flex items-center gap-2'}>
+            Sign In
+            <FiArrowRight className="w-4 h-4" />
+          </span>
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            </div>
+          )}
+        </button>
       </form>
     </AuthLayout>
   );
