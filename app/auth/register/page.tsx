@@ -13,6 +13,7 @@ export default function RegisterPage() {
       subtitle={tenant ? "Already a member?" : "Already have an account?"}
       linkText="Sign in"
       linkHref="/auth/login"
+      maxWidth="lg"
     >
       <RegisterForm />
     </AuthLayout>

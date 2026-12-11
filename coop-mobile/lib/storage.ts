@@ -6,6 +6,7 @@ const REFRESH_TOKEN_KEY = 'coopapp_refresh_token';
 const USER_KEY = 'coopapp_user';
 const TENANT_KEY = 'coopapp_tenant';
 const BIOMETRIC_KEY = 'coopapp_biometric_enabled';
+const THEME_KEY = 'coopapp_theme';
 
 const setItem = async (key: string, value: string | null | undefined) => {
   if (value === null || value === undefined) {
@@ -112,6 +113,15 @@ export const storage = {
   },
   async setBiometricEnabled(enabled: boolean): Promise<void> {
     await setItem(BIOMETRIC_KEY, enabled ? 'true' : 'false');
+  },
+
+  // Theme
+  async getTheme(): Promise<'light' | 'dark' | null> {
+    const val = await getItem(THEME_KEY);
+    return val === 'light' || val === 'dark' ? val : null;
+  },
+  async setTheme(theme: 'light' | 'dark'): Promise<void> {
+    await setItem(THEME_KEY, theme);
   },
 
   // Clear all auth session data

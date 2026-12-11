@@ -38,10 +38,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   interactiveWidget: 'resizes-content',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f8fafc' },
-    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
-  ],
+  themeColor: '#0f172a',
 };
 
 import { ThemeProvider } from './context/ThemeContext';
@@ -76,7 +73,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   return (
-    <html lang="en" suppressHydrationWarning className={`${inter.variable} ${calistoga.variable}`}>
+    <html lang="en" data-theme="dark" suppressHydrationWarning className={`dark ${inter.variable} ${calistoga.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('theme')==='light'){var r=document.documentElement;r.classList.remove('dark');r.setAttribute('data-theme','light');}}catch(e){}`,
+          }}
+        />
+      </head>
       <body className="font-sans antialiased min-h-[100dvh] transition-colors duration-200">
         <ThemeProvider>
           <TenantProvider initialTenant={tenant || undefined}>

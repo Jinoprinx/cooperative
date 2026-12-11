@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
 import { useColorScheme as useNativeWindColorScheme, vars } from 'nativewind';
 import { useTenant } from './TenantContext';
-import { View } from 'react-native';
+import { storage } from '../lib/storage';
 
 interface ThemeContextType {
   colorScheme: 'light' | 'dark';
@@ -23,9 +23,25 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 const DEFAULT_PRIMARY = '#F59E0B';
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const { colorScheme, setColorScheme, toggleColorScheme } = useNativeWindColorScheme();
+  const { setColorScheme: setNativeWindScheme } = useNativeWindColorScheme();
   const { tenantDetails } = useTenant();
+  const [resolvedScheme, setResolvedScheme] = useState<'light' | 'dark'>('dark');
   const [primaryColor, setPrimaryColor] = useState(DEFAULT_PRIMARY);
+
+  useEffect(() => {
+    let mounted = true;
+    const initTheme = async () => {
+      const saved = await storage.getTheme();
+      const initial: 'light' | 'dark' = saved === 'light' ? 'light' : 'dark';
+      if (!mounted) return;
+      setResolvedScheme(initial);
+      setNativeWindScheme(initial);
+    };
+    initTheme();
+    return () => {
+      mounted = false;
+    };
+  }, [setNativeWindScheme]);
 
   useEffect(() => {
     if (tenantDetails?.branding?.primaryColor) {
@@ -34,6 +50,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setPrimaryColor(DEFAULT_PRIMARY);
     }
   }, [tenantDetails]);
+
+  const setColorScheme = useCallback(
+    (scheme: 'light' | 'dark') => {
+      setResolvedScheme(scheme);
+      setNativeWindScheme(scheme);
+      void storage.setTheme(scheme);
+    },
+    [setNativeWindScheme]
+  );
+
+  const toggleColorScheme = useCallback(() => {
+    const next: 'light' | 'dark' = resolvedScheme === 'dark' ? 'light' : 'dark';
+    setColorScheme(next);
+  }, [resolvedScheme, setColorScheme]);
 
   const themeVars = useMemo(() => {
     return vars({
@@ -44,8 +74,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return (
     <ThemeContext.Provider
       value={{
-        colorScheme: colorScheme || 'dark',
-        setColorScheme: (scheme) => setColorScheme(scheme),
+        colorScheme: resolvedScheme,
+        setColorScheme,
         toggleColorScheme,
         primaryColor,
         themeVars,

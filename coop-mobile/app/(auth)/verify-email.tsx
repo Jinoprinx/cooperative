@@ -1,29 +1,41 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, KeyboardAvoidingView, Platform, TextInput, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, KeyboardAvoidingView, Platform, TextInput, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import api from '../../lib/api';
-import { Button } from '../../components/ui/Button';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAuth } from '../../context/AuthContext';
+import api from '../../lib/api';
+import { useTheme } from '../../context/ThemeContext';
+import { Button } from '../../components/ui/Button';
+import { ScalePressable } from '../../components/ui/ScalePressable';
+
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+
+function withAlpha(hex: string, alphaHex: string) {
+  if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+    return `${hex}${alphaHex}`;
+  }
+  return 'rgba(245, 158, 11, 0.14)';
+}
 
 export default function VerifyEmail() {
+  const { primaryColor } = useTheme();
   const router = useRouter();
   const { email } = useLocalSearchParams<{ email: string }>();
-  
+  const reducedMotion = useReducedMotion();
+
   const [code, setCode] = useState(['', '', '', '', '', '']);
+  const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [timer, setTimer] = useState(60);
-  
+
   const { width: screenWidth } = useWindowDimensions();
   const inputRefs = useRef<Array<TextInput | null>>([]);
 
-  // Calculate dynamic size for 6 OTP boxes
-  // Horizontal padding is 24 on each side = 48
-  // We leave a 24px safety buffer for gaps
   const boxWidth = Math.min(48, Math.floor((screenWidth - 48 - 24) / 6));
   const boxHeight = Math.floor(boxWidth * 1.15);
   const fontSize = boxWidth > 42 ? 22 : 18;
@@ -45,14 +57,25 @@ export default function VerifyEmail() {
   }, [timer]);
 
   const handleChange = (text: string, index: number) => {
-    // Only accept numbers
-    if (text.length > 0 && isNaN(Number(text))) return;
+    const digits = text.replace(/\D/g, '');
+    if (!digits && text !== '') return;
+
+    if (digits.length > 1) {
+      const next = [...code];
+      for (let i = 0; i < 6 && index + i < 6; i++) {
+        next[index + i] = digits[i] || next[index + i];
+      }
+      setCode(next);
+      const focusIdx = Math.min(index + digits.length, 5);
+      inputRefs.current[focusIdx]?.focus();
+      return;
+    }
 
     const newCode = [...code];
-    newCode[index] = text;
+    newCode[index] = digits;
     setCode(newCode);
 
-    if (text !== '' && index < 5) {
+    if (digits !== '' && index < 5) {
       inputRefs.current[index + 1]?.focus();
     }
   };
@@ -80,18 +103,18 @@ export default function VerifyEmail() {
     try {
       const response = await api.post('/auth/verify-email', {
         email,
-        code: otp
+        code: otp,
       });
 
       setSuccess(response.data?.message || 'Verification successful!');
-      
-      // Navigate to login after a brief pause so they can see success
+
       setTimeout(() => {
         router.replace('/(auth)/login');
       }, 2000);
-      
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Verification failed. The code may be invalid or expired.');
+      setError(
+        err.response?.data?.message || 'Verification failed. The code may be invalid or expired.'
+      );
       setIsLoading(false);
     }
   };
@@ -102,12 +125,11 @@ export default function VerifyEmail() {
     setIsResending(true);
     setError(null);
     setSuccess(null);
-    
+
     try {
       const response = await api.post('/auth/resend-code', { email });
       setSuccess(response.data?.message || 'A new verification code has been sent!');
       setTimer(60);
-      // Clear code
       setCode(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
     } catch (err: any) {
@@ -117,95 +139,131 @@ export default function VerifyEmail() {
     }
   };
 
+  const entering = (delay = 0) =>
+    reducedMotion
+      ? FadeIn.duration(180).delay(delay)
+      : FadeInDown.duration(320).delay(delay).easing(EASE_OUT);
+
   return (
     <SafeAreaView className="flex-1 bg-background">
-      <KeyboardAvoidingView 
+      <LinearGradient
+        colors={[withAlpha(primaryColor, '22'), 'transparent']}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 260 }}
+        pointerEvents="none"
+      />
+
+      <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         className="flex-1"
       >
         <ScrollView contentContainerStyle={{ padding: 24, flexGrow: 1 }} bounces={false}>
-          
-          <TouchableOpacity 
-            onPress={() => router.replace('/(auth)/register')} 
-            className="flex-row items-center mb-8 pt-2"
+          <ScalePressable
+            onPress={() => router.replace('/(auth)/register')}
+            className="flex-row items-center self-start mb-8 py-1.5 pr-3"
           >
-            <MaterialCommunityIcons name="chevron-left" size={24} color="#3b82f6" />
-            <Text className="text-primary font-bold ml-1">Back to Registration</Text>
-          </TouchableOpacity>
+            <MaterialCommunityIcons name="chevron-left" size={22} color={primaryColor} />
+            <Text className="text-primary font-semibold ml-1 text-sm">Back to Registration</Text>
+          </ScalePressable>
 
-          <View className="mb-10 items-center">
-            <View className="w-16 h-16 bg-primary/20 rounded-full items-center justify-center mb-6 border border-primary/30">
-              <MaterialCommunityIcons name="email-check" size={32} color="#3b82f6" />
+          <Animated.View entering={entering(0)} className="mb-9 items-center">
+            <View className="w-16 h-16 bg-primary/10 rounded-2xl items-center justify-center mb-5 border border-primary/20">
+              <MaterialCommunityIcons name="email-check-outline" size={30} color={primaryColor} />
             </View>
-            
-            <Text className="text-4xl font-bold text-white tracking-tighter mb-4 text-center">
+
+            <Text className="text-3xl font-bold text-foreground tracking-tight mb-2 text-center">
               Verify Email
             </Text>
-            
-            <Text className="text-white/50 text-base font-medium leading-relaxed text-center">
-              We've sent a 6-digit verification code to
+
+            <Text className="text-foreground/60 text-sm leading-relaxed text-center">
+              We&apos;ve sent a 6-digit verification code to
             </Text>
-            <Text className="text-white font-bold text-base mt-1 text-center">
+            <Text className="text-foreground font-semibold text-sm mt-0.5 text-center">
               {email}
             </Text>
-          </View>
+          </Animated.View>
 
-          <View className="flex-row justify-between mb-8">
-            {code.map((digit, index) => (
-              <TextInput
-                key={`digit-${index}`}
-                ref={(ref) => { inputRefs.current[index] = ref; }}
-                value={digit}
-                onChangeText={(text) => handleChange(text, index)}
-                onKeyPress={(e) => handleKeyPress(e, index)}
-                keyboardType="number-pad"
-                maxLength={1}
-                className="bg-surface border border-border rounded-xl text-center font-black text-white"
-                style={{ 
-                  width: boxWidth, 
-                  height: boxHeight, 
-                  fontSize: fontSize,
-                  textAlign: 'center' 
-                }}
-                selectTextOnFocus
-              />
-            ))}
-          </View>
-
-          {error && (
-            <View className="bg-red-500/10 border border-red-500/20 rounded-2xl p-4 mb-6">
-              <Text className="text-red-500 text-sm font-medium text-center">{error}</Text>
+          <Animated.View entering={entering(60)}>
+            <View className="flex-row justify-between mb-6">
+              {code.map((digit, index) => (
+                <TextInput
+                  key={`digit-${index}`}
+                  ref={(ref) => {
+                    inputRefs.current[index] = ref;
+                  }}
+                  value={digit}
+                  onChangeText={(text) => handleChange(text, index)}
+                  onKeyPress={(e) => handleKeyPress(e, index)}
+                  onFocus={() => setFocusedIndex(index)}
+                  onBlur={() => setFocusedIndex((prev) => (prev === index ? null : prev))}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  selectionColor={primaryColor}
+                  className={`bg-surface border rounded-xl text-center font-bold text-foreground ${
+                    focusedIndex === index ? 'border-primary' : 'border-border/80'
+                  }`}
+                  style={{
+                    width: boxWidth,
+                    height: boxHeight,
+                    fontSize,
+                    textAlign: 'center',
+                    fontVariant: ['tabular-nums'],
+                  }}
+                  selectTextOnFocus
+                />
+              ))}
             </View>
-          )}
 
-          {success && (
-            <View className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 mb-6">
-              <Text className="text-emerald-500 text-sm font-medium text-center">{success}</Text>
-            </View>
-          )}
+            {error && (
+              <Animated.View
+                entering={FadeIn.duration(180)}
+                className="bg-red-500/10 border border-red-500/20 rounded-2xl p-3.5 mb-5"
+              >
+                <Text className="text-red-500 text-xs font-medium text-center">{error}</Text>
+              </Animated.View>
+            )}
 
-          <Button 
-            title="Verify Email" 
-            onPress={handleVerify} 
-            isLoading={isLoading}
-            disabled={code.some(d => !d) || isLoading}
-            className="mb-8"
-          />
+            {success && (
+              <Animated.View
+                entering={FadeIn.duration(180)}
+                className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-3.5 mb-5"
+              >
+                <Text className="text-emerald-500 text-xs font-medium text-center">{success}</Text>
+              </Animated.View>
+            )}
 
-          <View className="items-center mt-auto pb-12">
-            <Text className="text-white/40 font-medium mb-3">Didn't receive the code?</Text>
-            
-            <TouchableOpacity 
+            <Button
+              title="Verify Email"
+              onPress={handleVerify}
+              isLoading={isLoading}
+              disabled={code.some((d) => !d) || isLoading}
+              className="mb-8"
+            />
+          </Animated.View>
+
+          <View className="items-center mt-auto pb-10">
+            <Text className="text-foreground/55 text-xs mb-3">Didn&apos;t receive the code?</Text>
+
+            <ScalePressable
               onPress={handleResend}
               disabled={timer > 0 || isResending}
-              className={`py-2 px-6 rounded-full border border-primary/20 ${timer > 0 ? 'bg-surface opacity-50' : 'bg-primary/10'}`}
+              className={`py-2.5 px-5 rounded-full border border-border/80 ${
+                timer > 0 ? 'bg-surface opacity-60' : 'bg-primary/10 border-primary/20'
+              }`}
             >
-               <Text className={`font-bold ${timer > 0 ? 'text-white/50' : 'text-primary'}`}>
-                 {isResending ? 'Resending...' : timer > 0 ? `Resend Code in ${timer}s` : 'Resend Code Now'}
-               </Text>
-            </TouchableOpacity>
+              <Text
+                className={`font-semibold text-xs ${
+                  timer > 0 ? 'text-foreground/50' : 'text-primary'
+                }`}
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                {isResending
+                  ? 'Resending...'
+                  : timer > 0
+                  ? `Resend Code in ${timer}s`
+                  : 'Resend Code Now'}
+              </Text>
+            </ScalePressable>
           </View>
-
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

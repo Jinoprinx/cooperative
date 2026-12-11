@@ -2,16 +2,19 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
 import { useAuth } from '@/app/context/AuthContext';
 import { useTenant } from '@/app/context/TenantContext';
 import ThemeToggle from './ThemeToggle';
 
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
 const Navbar = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const { user, logout } = useAuth();
   const { tenant } = useTenant();
+  const shouldReduceMotion = useReducedMotion();
 
   // Dynamic branding logic
   const logoChar = tenant?.name ? tenant.name.charAt(0).toUpperCase() : 'C';
@@ -20,80 +23,97 @@ const Navbar = () => {
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
+      setIsScrolled(window.scrollY > 16);
     };
-    window.addEventListener('scroll', handleScroll);
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
   return (
     <motion.nav
-      initial={{ y: -24, opacity: 0 }}
+      initial={{ y: shouldReduceMotion ? 0 : -8, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-      className={`fixed top-0 left-0 z-50 w-full transition-[padding] duration-200 ease-[var(--ease-out)] ${isScrolled ? 'py-3' : 'py-6'
-        }`}
+      transition={{ duration: 0.22, ease: EASE_OUT }}
+      className={`fixed top-0 left-0 z-50 w-full transition-[padding] duration-200 ease-[var(--ease-out)] ${
+        isScrolled ? 'py-2.5 sm:py-3' : 'py-4 sm:py-5'
+      }`}
     >
-      <div className="container mx-auto px-4 max-w-7xl">
-        <div className={`flex items-center justify-between px-4 md:px-8 py-4 transition-[background-color,border-color,box-shadow] duration-200 ease-out rounded-[2rem] ${isScrolled ? 'glass-navbar shadow-[0_8px_32px_0_var(--shadow-color)]' : 'bg-transparent border border-transparent'
-          }`}>
-          <Link href="/" className="flex items-center space-x-3 group active:scale-[0.98] transition-transform duration-150">
-            <div
-              className="w-10 h-10 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20 overflow-hidden shrink-0 transition-transform duration-200 ease-[var(--ease-out)] group-hover:scale-105"
-            >
+      <div className="container mx-auto px-4 max-w-6xl">
+        <div
+          className={`flex items-center justify-between px-3 sm:px-5 py-2.5 rounded-2xl transition-[background-color,box-shadow,backdrop-filter] duration-200 ease-[var(--ease-out)] ${
+            isScrolled
+              ? 'navbar-glass'
+              : 'bg-transparent shadow-[0_0_0_1px_transparent]'
+          }`}
+        >
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 group btn-tactile min-w-0"
+          >
+            <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_0_1px_rgba(255,255,255,0.14)_inset,0_4px_12px_rgba(0,0,0,0.12)] overflow-hidden shrink-0 transition-transform duration-200 ease-[var(--ease-out)] group-hover:scale-[1.03]">
               {logoUrl ? (
-                <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
+                <img src={logoUrl} alt={`${coopName} logo`} className="w-full h-full object-cover" />
               ) : (
-                <span className="text-white font-black italic text-2xl tracking-tighter">{logoChar}</span>
+                <span className="text-white font-black italic text-xl tracking-tighter">{logoChar}</span>
               )}
             </div>
-            <span className="text-2xl font-display font-black text-primary-text tracking-tight group-hover:text-primary transition-colors duration-150">
+            <span className="text-lg sm:text-xl font-display font-normal text-primary-text tracking-[-0.02em] truncate group-hover:text-primary transition-colors duration-150">
               {coopName}
             </span>
           </Link>
 
-          <div className="hidden lg:flex items-center space-x-10">
-            {['Features', 'Process', 'About'].map((item) => (
-              <Link
-                key={item}
-                href={`#${item.toLowerCase().replace(' ', '-')}`}
-                className="text-sm font-semibold text-secondary-text hover:text-primary transition-colors duration-150"
-              >
-                {item}
-              </Link>
-            ))}
-          </div>
+          {!tenant && (
+            <div className="hidden lg:flex items-center gap-8">
+              {[
+                { label: 'Features', href: '#features' },
+                { label: 'Process', href: '#process' },
+                { label: 'About', href: '#about' },
+              ].map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  className="text-sm font-medium text-secondary-text hover:text-primary-text transition-colors duration-150 btn-tactile"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          )}
 
-          <div className="flex items-center space-x-2 md:space-x-6">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <ThemeToggle />
 
             {user ? (
               <>
                 <button
                   onClick={logout}
-                  className="px-6 py-2.5 text-sm font-bold text-secondary-text hover:text-primary-text transition-colors"
+                  className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-secondary-text hover:text-primary-text rounded-full btn-tactile"
                 >
                   Log out
                 </button>
-                <div
-                  className="btn-primary text-sm !px-7 !py-2.5 shadow-xl shadow-primary/20 pointer-events-none"
+                <Link
+                  href="/dashboard"
+                  className="btn-primary text-xs sm:text-sm !px-4 sm:!px-5 !py-2 shadow-sm"
                 >
-                  Welcome, {user.firstName}
-                </div>
+                  <span className="max-w-[120px] sm:max-w-none truncate">
+                    {user.firstName ? `${user.firstName}'s Dashboard` : 'Dashboard'}
+                  </span>
+                </Link>
               </>
             ) : (
               <>
                 <Link
-                  href={tenant ? "/auth/login" : "/tenant-select"}
-                  className="px-3 md:px-6 py-2.5 text-sm font-bold text-secondary-text hover:text-primary-text transition-colors"
+                  href={tenant ? '/auth/login' : '/tenant-select'}
+                  className="px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-secondary-text hover:text-primary-text rounded-full btn-tactile"
                 >
                   Log in
                 </Link>
                 <Link
-                  href={tenant ? "/auth/register" : "/tenant-select"}
-                  className="btn-primary text-sm !px-4 md:!px-7 !py-2.5 shadow-xl shadow-primary/20"
+                  href={tenant ? '/auth/register' : '/tenant-select'}
+                  className="btn-primary text-xs sm:text-sm !px-4 sm:!px-5 !py-2 shadow-sm"
                 >
-                  {tenant ? "Join now" : "Get Started"}
+                  {tenant ? 'Join now' : 'Get Started'}
                 </Link>
               </>
             )}
