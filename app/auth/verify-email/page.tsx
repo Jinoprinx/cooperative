@@ -13,14 +13,16 @@ function VerifyEmailContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const email = searchParams.get('email') || '';
+  const tenantId = searchParams.get('tenantId') || '';
+  const initialWarning = searchParams.get('warning') || '';
   const shouldReduceMotion = useReducedMotion();
 
   const [code, setCode] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialWarning);
   const [success, setSuccess] = useState('');
-  const [timer, setTimer] = useState(60);
+  const [timer, setTimer] = useState(initialWarning ? 0 : 60);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
@@ -97,6 +99,7 @@ function VerifyEmailContent() {
       const response = await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/auth/verify-email`, {
         email,
         code: otp,
+        ...(tenantId ? { tenantId } : {}),
       });
 
       setSuccess(response.data.message);
@@ -115,7 +118,10 @@ function VerifyEmailContent() {
     setResending(true);
     setError('');
     try {
-      await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/auth/resend-code`, { email });
+      await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/auth/resend-code`, {
+        email,
+        ...(tenantId ? { tenantId } : {}),
+      });
       setSuccess('Verification code resent!');
       setTimer(60);
       setTimeout(() => setSuccess(''), 3000);

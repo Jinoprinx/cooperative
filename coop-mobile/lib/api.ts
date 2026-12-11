@@ -78,6 +78,10 @@ api.interceptors.response.use(
     }
 
     if (error.response.status >= 500) {
+      const serverMsg = (error.response.data as any)?.message;
+      if (serverMsg && typeof serverMsg === 'string') {
+        return Promise.reject(error);
+      }
       return Promise.reject(new Error('Server error. Please try again later.'));
     }
     return Promise.reject(error);

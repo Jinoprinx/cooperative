@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useTenant } from '@/app/context/TenantContext';
 import { useAuth } from '@/app/context/AuthContext';
 import axios from 'axios';
-import { FaPalette, FaCog, FaHandHolding, FaSave, FaCheckCircle, FaExclamationCircle, FaLock } from 'react-icons/fa';
+import { FaPalette, FaCog, FaHandHolding, FaSave, FaCheckCircle, FaExclamationCircle, FaLock, FaEnvelope } from 'react-icons/fa';
 
 export default function SettingsPage() {
     const { tenant, refreshTenant } = useTenant();
@@ -23,6 +23,10 @@ export default function SettingsPage() {
             accentColor: '#8B5CF6',
             fontFamily: 'Inter',
             logoUrl: '',
+        },
+        emailConfig: {
+            senderName: '',
+            senderEmail: '',
         },
         settings: {
             loanRules: {
@@ -51,6 +55,10 @@ export default function SettingsPage() {
                     accentColor: tenant.branding?.accentColor || '#8B5CF6',
                     fontFamily: tenant.branding?.fontFamily || 'Inter',
                     logoUrl: tenant.branding?.logoUrl || '',
+                },
+                emailConfig: {
+                    senderName: (tenant as any).emailConfig?.senderName || tenant.name || '',
+                    senderEmail: (tenant as any).emailConfig?.senderEmail || '',
                 },
                 settings: {
                     loanRules: {
@@ -282,6 +290,49 @@ export default function SettingsPage() {
                                     onChange={handleBrandingChange}
                                     className="w-full bg-surface border border-border rounded-2xl p-6 text-primary-text text-xs outline-none focus:border-primary transition-all font-mono"
                                     placeholder="https://assets.nexus.io/logo.svg"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Email Identity (Sender Name & Reply-To) */}
+                    <div className="card-premium relative overflow-hidden">
+                        <div className="flex items-center gap-3 mb-4">
+                            <FaEnvelope className="text-primary h-5 w-5" />
+                            <h2 className="text-xl font-black tracking-tighter uppercase text-primary-text">Email Identity</h2>
+                        </div>
+                        <p className="text-[11px] text-tertiary-text font-medium mb-6 leading-relaxed">
+                            Transactional emails are delivered from our verified platform domain with your cooperative&apos;s display name, and member replies route directly to your Reply-To email below.
+                        </p>
+                        <div className="space-y-6">
+                            <div className="relative group/field">
+                                <span className="absolute top-2 left-6 text-[8px] font-black text-tertiary-text uppercase tracking-[0.2em] group-focus-within/field:text-primary transition-colors">Sender Display Name</span>
+                                <input
+                                    type="text"
+                                    value={formData.emailConfig.senderName}
+                                    onChange={(e) =>
+                                        setFormData({
+                                            ...formData,
+                                            emailConfig: { ...formData.emailConfig, senderName: e.target.value },
+                                        })
+                                    }
+                                    className="w-full bg-surface border border-border rounded-2xl p-6 pt-8 text-primary-text outline-none focus:border-primary transition-all font-bold text-sm"
+                                    placeholder={formData.name || 'Cooperative Society'}
+                                />
+                            </div>
+                            <div className="relative group/field">
+                                <span className="absolute top-2 left-6 text-[8px] font-black text-tertiary-text uppercase tracking-[0.2em] group-focus-within/field:text-primary transition-colors">Cooperative Reply-To Email</span>
+                                <input
+                                    type="email"
+                                    value={formData.emailConfig.senderEmail}
+                                    onChange={(e) =>
+                                        setFormData({
+                                            ...formData,
+                                            emailConfig: { ...formData.emailConfig, senderEmail: e.target.value },
+                                        })
+                                    }
+                                    className="w-full bg-surface border border-border rounded-2xl p-6 pt-8 text-primary-text outline-none focus:border-primary transition-all font-mono text-xs"
+                                    placeholder="support@yourcooperative.org"
                                 />
                             </div>
                         </div>

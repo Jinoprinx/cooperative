@@ -108,7 +108,7 @@ export default function RegisterForm() {
         };
       }
 
-      await axios.post(
+      const response = await axios.post(
         `${process.env.NEXT_PUBLIC_API_URL}/auth/register${isJoiningTenant ? '/member' : ''}`,
         payload
       );
@@ -118,7 +118,15 @@ export default function RegisterForm() {
           `/auth/login?message=${encodeURIComponent('Super Admin account activated. Please sign in.')}`
         );
       } else {
-        router.push(`/auth/verify-email?email=${encodeURIComponent(data.email.trim().toLowerCase())}`);
+        const resolvedTid = response.data?.tenantId || response.data?.tenant?.id || effectiveTenantId || '';
+        const params = new URLSearchParams({
+          email: data.email.trim().toLowerCase(),
+        });
+        if (resolvedTid) params.set('tenantId', String(resolvedTid));
+        if (response.data?.emailSent === false && response.data?.warning) {
+          params.set('warning', response.data.warning);
+        }
+        router.push(`/auth/verify-email?${params.toString()}`);
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to register. Please try again.');

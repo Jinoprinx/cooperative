@@ -180,11 +180,17 @@ export default function Register() {
         };
       }
 
-      await api.post(endpoint, payload);
+      const res = await api.post(endpoint, payload);
+      const returnedTenantId = res.data?.tenantId || res.data?.tenant?.id || resolvedTenantId || '';
+      const warningMsg = res.data?.emailSent === false ? (res.data?.warning || res.data?.message || '') : '';
 
       router.replace({
         pathname: '/(auth)/verify-email',
-        params: { email: email.trim().toLowerCase() },
+        params: {
+          email: email.trim().toLowerCase(),
+          ...(returnedTenantId ? { tenantId: String(returnedTenantId) } : {}),
+          ...(warningMsg ? { warning: warningMsg } : {}),
+        },
       });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Registration failed. Please try again.');

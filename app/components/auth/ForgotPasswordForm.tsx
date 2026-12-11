@@ -8,6 +8,7 @@ import axios from 'axios';
 import Link from 'next/link';
 import { FiAlertCircle, FiArrowLeft, FiArrowRight, FiCheckCircle } from 'react-icons/fi';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useTenant } from '@/app/context/TenantContext';
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -18,6 +19,7 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 export default function ForgotPasswordForm() {
+  const { tenant } = useTenant();
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const shouldReduceMotion = useReducedMotion();
@@ -34,9 +36,14 @@ export default function ForgotPasswordForm() {
     try {
       setError(null);
       setSuccess(null);
+      const effectiveTenantId = tenant?.id || tenant?._id;
       const response = await axios.post(
         `${process.env.NEXT_PUBLIC_API_URL}/auth/forgot-password`,
-        { ...data, origin: window.location.origin }
+        {
+          ...data,
+          origin: window.location.origin,
+          ...(effectiveTenantId ? { tenantId: effectiveTenantId } : {}),
+        }
       );
       setSuccess(response.data.message);
     } catch (err: any) {

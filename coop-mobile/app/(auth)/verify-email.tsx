@@ -22,17 +22,16 @@ function withAlpha(hex: string, alphaHex: string) {
 export default function VerifyEmail() {
   const { primaryColor } = useTheme();
   const router = useRouter();
-  const { email } = useLocalSearchParams<{ email: string }>();
+  const { email, tenantId, warning } = useLocalSearchParams<{ email: string; tenantId?: string; warning?: string }>();
   const reducedMotion = useReducedMotion();
 
   const [code, setCode] = useState(['', '', '', '', '', '']);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(warning || null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [timer, setTimer] = useState(60);
-
+  const [timer, setTimer] = useState(warning ? 0 : 60);
   const { width: screenWidth } = useWindowDimensions();
   const inputRefs = useRef<Array<TextInput | null>>([]);
 
@@ -104,6 +103,7 @@ export default function VerifyEmail() {
       const response = await api.post('/auth/verify-email', {
         email,
         code: otp,
+        ...(tenantId ? { tenantId } : {}),
       });
 
       setSuccess(response.data?.message || 'Verification successful!');
@@ -127,7 +127,10 @@ export default function VerifyEmail() {
     setSuccess(null);
 
     try {
-      const response = await api.post('/auth/resend-code', { email });
+      const response = await api.post('/auth/resend-code', {
+        email,
+        ...(tenantId ? { tenantId } : {}),
+      });
       setSuccess(response.data?.message || 'A new verification code has been sent!');
       setTimer(60);
       setCode(['', '', '', '', '', '']);
