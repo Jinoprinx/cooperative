@@ -39,7 +39,7 @@ type RegisterFormData = z.infer<typeof registerSchema>;
 
 export default function RegisterForm() {
   const router = useRouter();
-  const { tenant } = useTenant();
+  const { tenant, loading: tenantLoading } = useTenant();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [baseDomain, setBaseDomain] = useState('');
@@ -48,8 +48,11 @@ export default function RegisterForm() {
   const shouldReduceMotion = useReducedMotion();
 
   const searchParams = useSearchParams();
-  const joinTenantId = searchParams.get('joinTenant');
-
+  const rawJoinTenantId = searchParams.get('joinTenant');
+  const joinTenantId =
+    rawJoinTenantId && rawJoinTenantId !== 'undefined' && rawJoinTenantId !== 'null'
+      ? rawJoinTenantId
+      : null;
   const isJoiningTenant = !!tenant || !!joinTenantId;
   const effectiveTenantId = tenant?.id || tenant?._id || joinTenantId;
 
@@ -79,12 +82,19 @@ export default function RegisterForm() {
     setError('');
 
     try {
+      if (isJoiningTenant && !effectiveTenantId) {
+        setError('Cooperative details could not be loaded. Please refresh the page and try again.');
+        setLoading(false);
+        return;
+      }
+
+      const localPhone = data.phoneNumber.trim().replace(/^0+/, '');
       const payload: any = {
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.email,
+        firstName: data.firstName.trim(),
+        lastName: data.lastName.trim(),
+        email: data.email.trim().toLowerCase(),
         password: data.password,
-        phoneNumber: `${data.countryCode}${data.phoneNumber}`,
+        phoneNumber: `${data.countryCode}${localPhone}`,
         coopName: data.coopName,
         subdomain: data.subdomain,
         superAdminKey: data.superAdminKey,
@@ -108,7 +118,7 @@ export default function RegisterForm() {
           `/auth/login?message=${encodeURIComponent('Super Admin account activated. Please sign in.')}`
         );
       } else {
-        router.push(`/auth/verify-email?email=${encodeURIComponent(data.email)}`);
+        router.push(`/auth/verify-email?email=${encodeURIComponent(data.email.trim().toLowerCase())}`);
       }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to register. Please try again.');
@@ -125,6 +135,11 @@ export default function RegisterForm() {
   const submitGoogleSignup = async () => {
     if (!googlePhone) {
       setError('Phone number is required');
+      setShowCompletionModal(false);
+      return;
+    }
+    if (!effectiveTenantId) {
+      setError('Cooperative details could not be loaded. Please refresh the page and try again.');
       setShowCompletionModal(false);
       return;
     }
@@ -156,9 +171,14 @@ export default function RegisterForm() {
   };
 
   const redirectToMainDomain = () => {
+    const tid = tenant?.id || tenant?._id;
+    if (!tid) {
+      setError('Cooperative details are still loading. Please try again in a moment.');
+      return;
+    }
     const mainDomain = getMainDomain();
     const protocol = window.location.protocol;
-    window.location.href = `${protocol}//${mainDomain}/auth/register?joinTenant=${tenant?.id || tenant?._id}`;
+    window.location.href = `${protocol}//${mainDomain}/auth/register?joinTenant=${tid}`;
   };
 
   return (
@@ -447,7 +467,7 @@ export default function RegisterForm() {
 
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || tenantLoading}
         className="w-full btn-primary btn-tactile !rounded-xl !py-3 text-sm font-semibold relative mt-2 disabled:opacity-50"
       >
         <span className={loading ? 'opacity-0' : 'opacity-100 inline-flex items-center gap-2'}>

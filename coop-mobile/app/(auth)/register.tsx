@@ -82,9 +82,19 @@ export default function Register() {
     setIsLoading(true);
     setError(null);
     try {
+      let resolvedTenantId = tenantDetails ? ((tenantDetails as any).id || (tenantDetails as any)._id) : null;
+      if (tenant && !resolvedTenantId) {
+        const resolved = await api.get(`/tenants/resolve?subdomain=${encodeURIComponent(tenant.subdomain)}`);
+        resolvedTenantId = resolved.data?.id || resolved.data?._id || null;
+      }
+      if (!resolvedTenantId) {
+        setError('Could not load cooperative details. Please try again.');
+        setShowCompletionModal(false);
+        return;
+      }
       const payload: any = {
         idToken: googleIdToken,
-        tenantId: tenantDetails ? (tenantDetails as any).id || (tenantDetails as any)._id : null,
+        tenantId: resolvedTenantId,
         phoneNumber: googlePhone,
       };
       if (googleRefName || googleRefPhone) {
@@ -141,14 +151,25 @@ export default function Register() {
     setIsLoading(true);
     setError(null);
     try {
+      let resolvedTenantId = tenantDetails ? ((tenantDetails as any).id || (tenantDetails as any)._id) : undefined;
+      if (tenant && !resolvedTenantId) {
+        const resolved = await api.get(`/tenants/resolve?subdomain=${encodeURIComponent(tenant.subdomain)}`);
+        resolvedTenantId = resolved.data?.id || resolved.data?._id;
+      }
+      if (tenant && !resolvedTenantId) {
+        setError('Could not load cooperative details. Please check your connection and try again.');
+        return;
+      }
+
+      const localPhone = phone.trim().replace(/^0+/, '');
       const endpoint = tenant ? '/auth/register/member' : '/auth/register';
       const payload: any = {
-        firstName,
-        lastName,
-        email,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: email.trim().toLowerCase(),
         password,
-        phoneNumber: `${formData.countryCode}${phone}`,
-        ...(tenant && tenantDetails && { tenantId: (tenantDetails as any).id || (tenantDetails as any)._id }),
+        phoneNumber: `${formData.countryCode}${localPhone}`,
+        ...(tenant && resolvedTenantId && { tenantId: resolvedTenantId }),
         ...(!tenant && { coopName, subdomain, superAdminKey }),
       };
 
@@ -163,7 +184,7 @@ export default function Register() {
 
       router.replace({
         pathname: '/(auth)/verify-email',
-        params: { email },
+        params: { email: email.trim().toLowerCase() },
       });
     } catch (err: any) {
       setError(err.response?.data?.message || 'Registration failed. Please try again.');
