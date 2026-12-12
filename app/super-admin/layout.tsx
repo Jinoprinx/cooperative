@@ -135,7 +135,8 @@ export default function SuperAdminLayout({
     );
 
     return (
-        <div className="min-h-screen bg-background text-primary-text flex">
+        <div className="min-h-screen bg-background text-primary-text flex relative isolate">
+            <div className="pointer-events-none fixed inset-0 -z-10 bg-grid-subtle opacity-75" aria-hidden="true" />
             {/* Desktop Sidebar */}
             <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 z-30">
                 <SidebarContent />
@@ -201,7 +202,7 @@ export default function SuperAdminLayout({
                     </div>
                 </header>
 
-                <main className="flex-1 bg-grid-subtle p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+                <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
                     {children}
                 </main>
             </div>

@@ -87,7 +87,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const activeNav = navigation.find(n => pathname.startsWith(n.href));
 
   return (
-    <div className="min-h-[100dvh] bg-background bg-grid-subtle text-primary-text selection:bg-primary selection:text-white transition-colors duration-200">
+    <div className="min-h-[100dvh] bg-background text-primary-text selection:bg-primary selection:text-white transition-colors duration-200 relative isolate">
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-grid-subtle opacity-75" aria-hidden="true" />
       {/* Mobile Sidebar Drawer */}
       <AnimatePresence>
         {sidebarOpen && (
@@ -267,8 +268,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* Main Content */}
-      <div className="flex flex-1 flex-col lg:pl-64 min-w-0 overflow-x-hidden">
-        <header className="sticky top-0 z-10 flex h-16 flex-shrink-0 navbar-glass border-b border-[var(--hairline-border)] px-4 sm:px-6 lg:px-8">
+      <div className="flex flex-1 flex-col lg:pl-64 min-w-0 overflow-x-clip">
+        <header className="sticky top-0 z-20 flex h-16 flex-shrink-0 navbar-glass border-b border-[var(--hairline-border)] px-4 sm:px-6 lg:px-8">
           <button
             type="button"
             className="mr-3 text-secondary-text hover:text-primary-text lg:hidden transition-colors"
@@ -314,7 +315,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <main className="flex-1 relative z-10 w-full min-w-0 overflow-x-hidden">
+        <main className="flex-1 relative w-full min-w-0 overflow-x-clip">
           <div className="py-6 sm:py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full min-w-0">
             {children}
           </div>
