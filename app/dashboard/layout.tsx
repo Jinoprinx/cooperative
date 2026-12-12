@@ -461,7 +461,7 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex flex-1 flex-col lg:pl-64 w-full min-w-0 max-w-full overflow-x-hidden">
+      <div className="flex flex-1 flex-col lg:pl-64 w-full min-w-0 max-w-full overflow-x-clip">
         <header className="sticky top-0 z-30 flex h-16 flex-shrink-0 navbar-glass !rounded-none !shadow-[0_1px_0_var(--hairline-border)] px-4 sm:px-6 lg:px-8 items-center justify-between w-full min-w-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -515,7 +515,7 @@ export default function DashboardLayout({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 relative z-10 w-full min-w-0 max-w-full overflow-x-hidden">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 relative w-full min-w-0 max-w-full overflow-x-clip">
           <motion.div
             initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}

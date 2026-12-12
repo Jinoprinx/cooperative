@@ -172,7 +172,8 @@ export default function UploadReceiptPage() {
     : { type: 'spring' as const, bounce: 0, duration: 0.35 };
 
   return (
-    <div className="min-h-screen bg-background bg-grid-subtle relative pt-28 pb-20 px-4">
+    <div className="min-h-screen bg-background relative isolate pt-28 pb-20 px-4">
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-grid-subtle opacity-75" aria-hidden="true" />
       <div
         className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-40"
         style={{
@@ -265,11 +266,10 @@ export default function UploadReceiptPage() {
                   />
                   <label
                     htmlFor="receipt"
-                    className={`flex flex-col items-center justify-center w-full min-h-[176px] p-5 rounded-2xl border border-dashed cursor-pointer transition-colors ${
-                      file
-                        ? 'bg-primary/5 border-primary/40'
-                        : 'bg-surface-lighter border-[var(--hairline-border-strong)] hover:border-primary/50 hover:bg-surface'
-                    }`}
+                    className={`flex flex-col items-center justify-center w-full min-h-[176px] p-5 rounded-2xl border border-dashed cursor-pointer transition-colors ${file
+                      ? 'bg-primary/5 border-primary/40'
+                      : 'bg-surface-lighter border-[var(--hairline-border-strong)] hover:border-primary/50 hover:bg-surface'
+                      }`}
                   >
                     <div className="w-10 h-10 rounded-xl bg-surface border border-[var(--hairline-border)] flex items-center justify-center mb-3 text-primary">
                       <FiUploadCloud className="w-5 h-5" />
@@ -368,14 +368,12 @@ export default function UploadReceiptPage() {
                           setIncludeCapitalMobilization(next);
                           if (!next) setCapitalMobilizationAmount('');
                         }}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          includeCapitalMobilization ? 'bg-primary' : 'bg-border'
-                        }`}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${includeCapitalMobilization ? 'bg-primary' : 'bg-border'
+                          }`}
                       >
                         <span
-                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                            includeCapitalMobilization ? 'translate-x-6' : 'translate-x-1'
-                          }`}
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${includeCapitalMobilization ? 'translate-x-6' : 'translate-x-1'
+                            }`}
                         />
                       </button>
                     </div>

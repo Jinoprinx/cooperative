@@ -54,7 +54,8 @@ export default function SuspendedPage() {
     new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
 
   return (
-    <div className="min-h-screen bg-background bg-grid-subtle flex items-center justify-center p-4 relative">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative isolate">
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-grid-subtle opacity-75" aria-hidden="true" />
       <div
         className="pointer-events-none fixed inset-x-0 top-0 h-80 opacity-50"
         style={{

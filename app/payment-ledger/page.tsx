@@ -231,7 +231,8 @@ export default function PaymentLedger() {
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-background bg-grid-subtle pt-24 sm:pt-28 pb-20 px-4 sm:px-6">
+    <div className="min-h-screen bg-background relative isolate pt-24 sm:pt-28 pb-20 px-4 sm:px-6">
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-grid-subtle opacity-75" aria-hidden="true" />
       <motion.main
         initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
