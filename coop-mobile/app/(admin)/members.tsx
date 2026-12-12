@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, RefreshControl, Image, Alert, Modal } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, Image, Alert, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import api from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { User } from '../../types';
@@ -10,6 +12,7 @@ import { formatCurrency, formatDate } from '../../lib/utils';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
+import { ScalePressable } from '../../components/ui/ScalePressable';
 import { useTheme } from '../../context/ThemeContext';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -32,17 +35,22 @@ export default function Members() {
     amount: '',
     purpose: 'deposit' as 'deposit' | 'loan_repayment',
     description: '',
-    receiptImage: null as string | null
+    receiptImage: null as string | null,
   });
-  const { primaryColor } = useTheme();
-  
-  const [newMember, setNewMember] = useState({ 
-    firstName: '', 
-    lastName: '', 
-    phoneNumber: '', 
-    email: '', 
-    joinDate: new Date().toISOString().split('T')[0], 
-    accountBalance: '0' 
+
+  const { primaryColor, colorScheme } = useTheme();
+  const reduceMotion = useReducedMotion();
+
+  const mutedIconColor =
+    colorScheme === 'dark' ? 'rgba(248, 250, 252, 0.45)' : 'rgba(15, 23, 42, 0.45)';
+
+  const [newMember, setNewMember] = useState({
+    firstName: '',
+    lastName: '',
+    phoneNumber: '',
+    email: '',
+    joinDate: new Date().toISOString().split('T')[0],
+    accountBalance: '0',
   });
 
   const { initialTab } = useLocalSearchParams<{ initialTab: Tab }>();
@@ -57,7 +65,11 @@ export default function Members() {
 
   const queryClient = useQueryClient();
 
-  const { data: membersData, isLoading: isMembersLoading, refetch: refetchMembers } = useQuery({
+  const {
+    data: membersData,
+    isLoading: isMembersLoading,
+    refetch: refetchMembers,
+  } = useQuery({
     queryKey: ['admin-members', search],
     queryFn: async () => {
       const res = await api.get('/admin/members', { params: { search, limit: 100 } });
@@ -66,7 +78,11 @@ export default function Members() {
     enabled: activeTab === 'active',
   });
 
-  const { data: pendingData, isLoading: isPendingLoading, refetch: refetchPending } = useQuery({
+  const {
+    data: pendingData,
+    isLoading: isPendingLoading,
+    refetch: refetchPending,
+  } = useQuery({
     queryKey: ['admin-pending-registrations'],
     queryFn: async () => {
       const res = await api.get('/admin/registrations/pending');
@@ -76,8 +92,19 @@ export default function Members() {
   });
 
   const approveMutation = useMutation({
-    mutationFn: async ({ userId, initialDepositAmount, initialLoanBalance }: { userId: string, initialDepositAmount: number, initialLoanBalance: number }) => {
-      return api.put(`/admin/registrations/${userId}/approve`, { initialDepositAmount, initialLoanBalance });
+    mutationFn: async ({
+      userId,
+      initialDepositAmount,
+      initialLoanBalance,
+    }: {
+      userId: string;
+      initialDepositAmount: number;
+      initialLoanBalance: number;
+    }) => {
+      return api.put(`/admin/registrations/${userId}/approve`, {
+        initialDepositAmount,
+        initialLoanBalance,
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-pending-registrations'] });
@@ -91,33 +118,33 @@ export default function Members() {
     },
     onError: (err: any) => {
       Alert.alert('Error', err.response?.data?.message || 'Failed to approve member');
-    }
+    },
   });
 
   const enrollMutation = useMutation({
     mutationFn: async (data: any) => {
       return api.post('/admin/members', {
         ...data,
-        accountBalance: parseFloat(data.accountBalance) || 0
+        accountBalance: parseFloat(data.accountBalance) || 0,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-members'] });
       queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
       setIsEnrollModalVisible(false);
-      setNewMember({ 
-        firstName: '', 
-        lastName: '', 
-        phoneNumber: '', 
-        email: '', 
-        joinDate: new Date().toISOString().split('T')[0], 
-        accountBalance: '0' 
+      setNewMember({
+        firstName: '',
+        lastName: '',
+        phoneNumber: '',
+        email: '',
+        joinDate: new Date().toISOString().split('T')[0],
+        accountBalance: '0',
       });
       Alert.alert('Success', 'Manual member enrolled successfully');
     },
     onError: (err: any) => {
       Alert.alert('Error', err.response?.data?.message || 'Failed to enroll member');
-    }
+    },
   });
 
   const handleToggleAdmin = async (member: User) => {
@@ -132,12 +159,12 @@ export default function Members() {
     }
   };
 
-  const handleViewSuretyHistory = async (user: User | null) => {
-    if (!user) return;
+  const handleViewSuretyHistory = async (targetUser: User | null) => {
+    if (!targetUser) return;
     setIsSuretyHistoryVisible(true);
     setIsLoadingSurety(true);
     try {
-      const res = await api.get(`/admin/members/${user._id}/surety-history`);
+      const res = await api.get(`/admin/members/${targetUser._id}/surety-history`);
       setMemberSuretyHistory(res.data);
     } catch (err: any) {
       Alert.alert('Error', err.response?.data?.message || 'Failed to fetch surety records');
@@ -154,9 +181,9 @@ export default function Members() {
       `Are you sure you want to permanently remove ${member.firstName} ${member.lastName}?`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Delete', 
-          style: 'destructive', 
+        {
+          text: 'Delete',
+          style: 'destructive',
           onPress: async () => {
             try {
               await api.delete(`/admin/members/${member._id}`);
@@ -165,8 +192,8 @@ export default function Members() {
             } catch (err: any) {
               Alert.alert('Error', err.response?.data?.message || 'Failed to delete member');
             }
-          } 
-        }
+          },
+        },
       ]
     );
   };
@@ -178,7 +205,7 @@ export default function Members() {
       formData.append('purpose', data.purpose);
       formData.append('description', data.description);
       formData.append('targetUserId', selectedUser?._id || '');
-      
+
       if (data.receiptImage) {
         const uri = data.receiptImage;
         const filename = uri.split('/').pop() || 'receipt.jpg';
@@ -186,9 +213,13 @@ export default function Members() {
         const rawExt = match ? match[1].toLowerCase() : 'jpeg';
         const ext = rawExt === 'jpg' ? 'jpeg' : rawExt;
         const type = `image/${ext}`;
-        
+
         // @ts-ignore
-        formData.append('receipt', { uri, name: filename.includes('.') ? filename : `receipt.${ext}`, type });
+        formData.append('receipt', {
+          uri,
+          name: filename.includes('.') ? filename : `receipt.${ext}`,
+          type,
+        });
       }
 
       return api.post('/transactions/upload-receipt', formData, {
@@ -205,7 +236,7 @@ export default function Members() {
     },
     onError: (err: any) => {
       Alert.alert('Error', err.response?.data?.message || 'Failed to record payment');
-    }
+    },
   });
 
   const pickImage = async () => {
@@ -245,8 +276,8 @@ export default function Members() {
   const isLoading = isMembersLoading || isPendingLoading;
   const currentData = activeTab === 'active' ? membersData : pendingData;
 
-  const handleApprovePress = (user: User) => {
-    setSelectedUser(user);
+  const handleApprovePress = (targetUser: User) => {
+    setSelectedUser(targetUser);
     setIsApprovalModalVisible(true);
   };
 
@@ -259,174 +290,250 @@ export default function Members() {
     });
   };
 
-  const handleRejectPress = (user: User) => {
+  const handleRejectPress = (targetUser: User) => {
     Alert.alert(
       'Reject Registration',
-      `Are you sure you want to reject ${user.firstName} ${user.lastName}?`,
+      `Are you sure you want to reject ${targetUser.firstName} ${targetUser.lastName}?`,
       [
         { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Reject', 
-          style: 'destructive', 
+        {
+          text: 'Reject',
+          style: 'destructive',
           onPress: async () => {
             try {
-              await api.put(`/admin/registrations/${user._id}/reject`);
+              await api.put(`/admin/registrations/${targetUser._id}/reject`);
               queryClient.invalidateQueries({ queryKey: ['admin-pending-registrations'] });
               queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
               Alert.alert('Success', 'Registration rejected');
             } catch (err: any) {
               Alert.alert('Error', err.response?.data?.message || 'Failed to reject registration');
             }
-          } 
-        }
+          },
+        },
       ]
     );
   };
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['left', 'right']}>
-      <View className="px-6 pt-4 pb-2">
-        <View className="flex-row justify-between items-center mb-6">
+      <LinearGradient
+        colors={[`${primaryColor}16`, 'transparent']}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 180 }}
+        pointerEvents="none"
+      />
+
+      <View className="px-5 pt-4 pb-2">
+        <View className="flex-row justify-between items-center mb-4">
           <View>
-            <Text className="text-foreground font-black text-2xl tracking-tighter">Directory</Text>
-            <Text className="text-foreground/40 text-[10px] font-bold uppercase tracking-widest">Cooperative Registry</Text>
+            <Text className="text-foreground font-bold text-xl tracking-tight">Directory</Text>
+            <Text className="text-foreground/50 text-xs mt-0.5">Cooperative Registry</Text>
           </View>
           {activeTab === 'active' && (
-            <TouchableOpacity 
+            <ScalePressable
               onPress={() => setIsEnrollModalVisible(true)}
-              className="bg-primary/20 border border-primary/30 px-4 py-2 rounded-xl flex-row items-center"
+              className="bg-primary/15 border border-primary/25 px-3.5 py-2 rounded-xl flex-row items-center"
             >
               <MaterialCommunityIcons name="account-plus" size={16} color={primaryColor} />
-              <Text className="text-primary font-bold ml-2 text-xs uppercase tracking-widest">Enroll</Text>
-            </TouchableOpacity>
+              <Text className="text-primary font-semibold ml-1.5 text-xs">Enroll</Text>
+            </ScalePressable>
           )}
         </View>
 
-        <View className="flex-row bg-surface p-1 rounded-2xl mb-6">
-          <TouchableOpacity 
+        <View className="flex-row bg-surface border border-border p-1 rounded-2xl mb-4">
+          <ScalePressable
             onPress={() => setActiveTab('active')}
-            className={`flex-1 py-3 rounded-xl items-center ${activeTab === 'active' ? 'bg-primary' : ''}`}
+            className={`flex-1 py-2.5 rounded-xl items-center ${
+              activeTab === 'active' ? 'bg-primary' : ''
+            }`}
           >
-            <Text className={`font-bold ${activeTab === 'active' ? 'text-white' : 'text-foreground/40'}`}>Active</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
+            <Text
+              className={`font-semibold text-sm ${
+                activeTab === 'active' ? 'text-white' : 'text-foreground/60'
+              }`}
+            >
+              Active
+            </Text>
+          </ScalePressable>
+          <ScalePressable
             onPress={() => setActiveTab('pending')}
-            className={`flex-1 py-3 rounded-xl items-center ${activeTab === 'pending' ? 'bg-primary' : ''}`}
+            className={`flex-1 py-2.5 rounded-xl items-center ${
+              activeTab === 'pending' ? 'bg-primary' : ''
+            }`}
           >
             <View className="flex-row items-center">
-              <Text className={`font-bold ${activeTab === 'pending' ? 'text-white' : 'text-foreground/40'}`}>Pending</Text>
+              <Text
+                className={`font-semibold text-sm ${
+                  activeTab === 'pending' ? 'text-white' : 'text-foreground/60'
+                }`}
+              >
+                Pending
+              </Text>
               {pendingData && pendingData.length > 0 && (
-                <View className="ml-2 bg-rose-500 px-2 py-0.5 rounded-full">
-                  <Text className="text-white text-[10px] font-black">{pendingData.length}</Text>
+                <View className="ml-2 bg-rose-500 px-1.5 py-0.5 rounded-full">
+                  <Text
+                    className="text-white text-[10px] font-bold"
+                    style={{ fontVariant: ['tabular-nums'] }}
+                  >
+                    {pendingData.length}
+                  </Text>
                 </View>
               )}
             </View>
-          </TouchableOpacity>
+          </ScalePressable>
         </View>
 
         {activeTab === 'active' && (
-          <Input 
+          <Input
             placeholder="Search members..."
             value={search}
             onChangeText={setSearch}
-            className="mb-0"
+            containerClassName="mb-2"
             autoCapitalize="none"
           />
         )}
       </View>
 
-      <ScrollView 
-        contentContainerStyle={{ padding: 24, paddingBottom: 120 }}
-        refreshControl={<RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={primaryColor} />}
+      <ScrollView
+        contentContainerStyle={{ padding: 20, paddingBottom: 120 }}
+        refreshControl={
+          <RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={primaryColor} />
+        }
       >
-        {currentData?.map((user) => (
-          <View key={user._id} className="bg-surface border border-border rounded-3xl p-5 mb-4">
-            <TouchableOpacity 
-              onPress={() => router.push({ pathname: '/(admin)/member-ledger', params: { userId: user._id } })}
-              className="flex-row items-center mb-4"
-            >
-              <View className="w-14 h-14 bg-primary/10 rounded-2xl items-center justify-center mr-4 border border-primary/20">
-                {user.profileImageUrl ? (
-                  <Image source={{ uri: user.profileImageUrl }} className="w-full h-full rounded-2xl" />
-                ) : (
-                  <MaterialCommunityIcons name="account" size={32} color={primaryColor} />
-                )}
-              </View>
-              <View className="flex-1">
-                <View className="flex-row items-center">
-                  <Text className="text-foreground font-bold text-lg">{user.firstName} {user.lastName}</Text>
-                  {user.isManual && (
-                    <View className="ml-2 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
-                      <Text className="text-amber-500 text-[8px] font-black uppercase">Manual</Text>
-                    </View>
+        {currentData?.map((memberItem, idx) => (
+          <Animated.View
+            key={memberItem._id}
+            entering={
+              reduceMotion ? undefined : FadeInDown.delay(Math.min(idx * 30, 180)).duration(220)
+            }
+          >
+            <View className="bg-surface border border-border rounded-2xl p-4 mb-3">
+              <ScalePressable
+                onPress={() =>
+                  router.push({
+                    pathname: '/(admin)/member-ledger',
+                    params: { userId: memberItem._id },
+                  })
+                }
+                className="flex-row items-center mb-3.5"
+              >
+                <View className="w-12 h-12 bg-primary/10 rounded-xl items-center justify-center mr-3.5 border border-primary/20 overflow-hidden">
+                  {memberItem.profileImageUrl ? (
+                    <Image
+                      source={{ uri: memberItem.profileImageUrl }}
+                      className="w-full h-full"
+                    />
+                  ) : (
+                    <MaterialCommunityIcons name="account" size={26} color={primaryColor} />
                   )}
                 </View>
-                <Text className="text-foreground/40 text-xs">{user.email || user.phoneNumber}</Text>
-              </View>
-              {user.role === 'admin' && (
-                <View className="bg-purple-500/10 px-3 py-1 rounded-full border border-purple-500/20">
-                  <Text className="text-purple-400 text-[10px] font-black uppercase">Admin</Text>
+                <View className="flex-1 mr-2">
+                  <View className="flex-row items-center flex-wrap gap-1.5">
+                    <Text className="text-foreground font-semibold text-base" numberOfLines={1}>
+                      {memberItem.firstName} {memberItem.lastName}
+                    </Text>
+                    {memberItem.isManual && (
+                      <View className="bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                        <Text className="text-amber-500 text-[10px] font-semibold">Manual</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text className="text-foreground/50 text-xs mt-0.5" numberOfLines={1}>
+                    {memberItem.email || memberItem.phoneNumber}
+                  </Text>
+                </View>
+                {memberItem.role === 'admin' && (
+                  <View className="bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-500/20">
+                    <Text className="text-purple-400 text-[11px] font-semibold">Admin</Text>
+                  </View>
+                )}
+              </ScalePressable>
+
+              {activeTab === 'active' ? (
+                <View className="flex-row justify-between items-center border-t border-border pt-3">
+                  <View>
+                    <Text className="text-foreground/50 text-xs mb-0.5">Balance</Text>
+                    <Text
+                      className="text-foreground font-bold text-lg"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {formatCurrency(memberItem.accountBalance)}
+                    </Text>
+                  </View>
+                  <View className="flex-row gap-2">
+                    {isMainAdmin && (
+                      <>
+                        <ScalePressable
+                          onPress={() => handleToggleAdmin(memberItem)}
+                          className="bg-purple-500/10 p-2.5 rounded-xl border border-purple-500/20"
+                        >
+                          <MaterialCommunityIcons
+                            name="shield-account-variant"
+                            size={18}
+                            color="#c084fc"
+                          />
+                        </ScalePressable>
+                        <ScalePressable
+                          onPress={() => handleDeleteMember(memberItem)}
+                          className="bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20"
+                        >
+                          <MaterialCommunityIcons
+                            name="trash-can-outline"
+                            size={18}
+                            color="#fb7185"
+                          />
+                        </ScalePressable>
+                      </>
+                    )}
+                    <ScalePressable
+                      onPress={() => {
+                        setSelectedUser(memberItem);
+                        setIsDetailModalVisible(true);
+                      }}
+                      className="bg-foreground/5 p-2.5 rounded-xl border border-border"
+                    >
+                      <MaterialCommunityIcons
+                        name="chevron-right"
+                        size={18}
+                        color={mutedIconColor}
+                      />
+                    </ScalePressable>
+                  </View>
+                </View>
+              ) : (
+                <View className="flex-row gap-3 border-t border-border pt-3">
+                  <ScalePressable
+                    onPress={() => handleApprovePress(memberItem)}
+                    className="flex-1 bg-primary/10 border border-primary/20 py-2.5 rounded-xl items-center"
+                  >
+                    <Text className="text-primary font-semibold text-sm">Approve</Text>
+                  </ScalePressable>
+                  <ScalePressable
+                    onPress={() => handleRejectPress(memberItem)}
+                    className="flex-1 bg-rose-500/10 border border-rose-500/20 py-2.5 rounded-xl items-center"
+                  >
+                    <Text className="text-rose-500 font-semibold text-sm">Reject</Text>
+                  </ScalePressable>
                 </View>
               )}
-            </TouchableOpacity>
-
-            {activeTab === 'active' ? (
-              <View className="flex-row justify-between items-center border-t border-border/50 pt-4">
-                <View>
-                  <Text className="text-foreground/30 text-[10px] font-bold uppercase tracking-widest mb-1">Balance</Text>
-                  <Text className="text-foreground font-black text-xl">{formatCurrency(user.accountBalance)}</Text>
-                </View>
-                <View className="flex-row space-x-2">
-                  {isMainAdmin && (
-                    <>
-                      <TouchableOpacity 
-                        onPress={() => handleToggleAdmin(user)}
-                        className="bg-purple-500/10 p-3 rounded-xl border border-purple-500/20"
-                      >
-                        <MaterialCommunityIcons name="shield-account-variant" size={20} color="#c084fc" />
-                      </TouchableOpacity>
-                      <TouchableOpacity 
-                        onPress={() => handleDeleteMember(user)}
-                        className="bg-rose-500/10 p-3 rounded-xl border border-rose-500/20"
-                      >
-                        <MaterialCommunityIcons name="trash-can-outline" size={20} color="#fb7185" />
-                      </TouchableOpacity>
-                    </>
-                  )}
-                  <TouchableOpacity 
-                    onPress={() => {
-                      setSelectedUser(user);
-                      setIsDetailModalVisible(true);
-                    }}
-                    className="bg-foreground/5 p-3 rounded-xl border border-border"
-                  >
-                    <MaterialCommunityIcons name="chevron-right" size={20} color="rgba(var(--foreground), 0.6)" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <View className="flex-row space-x-3 border-t border-border/50 pt-4">
-                <TouchableOpacity 
-                  onPress={() => handleApprovePress(user)}
-                  className="flex-1 bg-primary/10 border border-primary/20 py-3 rounded-xl items-center"
-                >
-                  <Text className="text-primary font-bold">Approve</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  onPress={() => handleRejectPress(user)}
-                  className="flex-1 bg-rose-500/10 border border-rose-500/20 py-3 rounded-xl items-center"
-                >
-                  <Text className="text-rose-500 font-bold">Reject</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
+            </View>
+          </Animated.View>
         ))}
 
-        {currentData?.length === 0 && (
+        {currentData?.length === 0 && !isLoading && (
           <View className="py-20 items-center">
-            <MaterialCommunityIcons name="account-search-outline" size={64} color="rgba(var(--foreground), 0.35)" />
-            <Text className="text-foreground/40 mt-4 font-medium">No members found</Text>
+            <View className="w-14 h-14 rounded-2xl bg-surface border border-border items-center justify-center mb-3">
+              <MaterialCommunityIcons
+                name="account-search-outline"
+                size={28}
+                color={mutedIconColor}
+              />
+            </View>
+            <Text className="text-foreground font-semibold text-base">No members found</Text>
+            <Text className="text-foreground/50 text-xs mt-1">
+              {activeTab === 'pending'
+                ? 'No registrations awaiting approval.'
+                : 'Try adjusting your search query.'}
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -439,62 +546,90 @@ export default function Members() {
         onRequestClose={() => setIsDetailModalVisible(false)}
       >
         <View className="flex-1 justify-end bg-black/60">
-          <View className="bg-surface rounded-t-[3rem] p-8 pb-12 border-t border-border max-h-[85%]">
-            <View className="w-12 h-1.5 bg-foreground/10 rounded-full self-center mb-8" />
-            
+          <View className="bg-surface rounded-t-3xl p-6 pb-10 border-t border-border max-h-[85%]">
+            <View className="w-10 h-1 bg-foreground/20 rounded-full self-center mb-6" />
+
             <ScrollView showsVerticalScrollIndicator={false}>
-              <View className="items-center mb-8">
-                <View className="w-24 h-24 bg-primary/10 rounded-[2rem] items-center justify-center mb-4 border border-primary/20">
+              <View className="items-center mb-6">
+                <View className="w-20 h-20 bg-primary/10 rounded-full items-center justify-center mb-3 border border-primary/20 overflow-hidden">
                   {selectedUser?.profileImageUrl ? (
-                    <Image source={{ uri: selectedUser.profileImageUrl }} className="w-full h-full rounded-[2rem]" />
+                    <Image
+                      source={{ uri: selectedUser.profileImageUrl }}
+                      className="w-full h-full"
+                    />
                   ) : (
-                    <MaterialCommunityIcons name="account" size={56} color={primaryColor} />
+                    <MaterialCommunityIcons name="account" size={44} color={primaryColor} />
                   )}
                 </View>
-                <Text className="text-foreground font-black text-3xl">{selectedUser?.firstName} {selectedUser?.lastName}</Text>
-                <Text className="text-foreground/50 font-bold uppercase tracking-widest text-[10px] mt-1">
-                  ID: {selectedUser?.memberIdentifier || 'N/A'} • ACC: {selectedUser?.accountNumber || 'PENDING'}
+                <Text className="text-foreground font-bold text-2xl">
+                  {selectedUser?.firstName} {selectedUser?.lastName}
+                </Text>
+                <Text
+                  className="text-foreground/50 text-xs mt-1"
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  {selectedUser?.memberIdentifier || 'N/A'} •{' '}
+                  {selectedUser?.accountNumber || 'PENDING'}
                 </Text>
               </View>
 
-              <View className="bg-foreground/5 rounded-[2rem] p-6 mb-6">
-                <View className="flex-row justify-between mb-6">
+              <View className="bg-foreground/5 rounded-2xl p-5 mb-5 border border-border">
+                <View className="flex-row justify-between mb-4">
                   <View>
-                    <Text className="text-foreground/45 text-[10px] font-bold uppercase tracking-widest mb-1">Savings Balance</Text>
-                    <Text className="text-foreground font-black text-2xl">{formatCurrency(selectedUser?.accountBalance || 0)}</Text>
+                    <Text className="text-foreground/50 text-xs mb-0.5">Savings Balance</Text>
+                    <Text
+                      className="text-foreground font-bold text-xl"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {formatCurrency(selectedUser?.accountBalance || 0)}
+                    </Text>
                   </View>
                   <View className="items-end">
-                    <Text className="text-foreground/45 text-[10px] font-bold uppercase tracking-widest mb-1">Join Date</Text>
-                    <Text className="text-foreground font-bold">{selectedUser?.joinDate ? formatDate(selectedUser.joinDate) : 'N/A'}</Text>
+                    <Text className="text-foreground/50 text-xs mb-0.5">Join Date</Text>
+                    <Text
+                      className="text-foreground font-semibold text-sm"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {selectedUser?.joinDate ? formatDate(selectedUser.joinDate) : 'N/A'}
+                    </Text>
                   </View>
                 </View>
 
-                <View className="h-[1px] bg-border mb-6" />
+                <View className="h-[1px] bg-border mb-4" />
 
-                <View className="space-y-4">
+                <View className="gap-3">
                   <View>
-                    <Text className="text-foreground/30 text-[10px] font-bold uppercase tracking-widest mb-1">Email Address</Text>
-                    <Text className="text-foreground font-medium">{selectedUser?.email || 'N/A'}</Text>
+                    <Text className="text-foreground/50 text-xs mb-0.5">Email Address</Text>
+                    <Text className="text-foreground font-medium text-sm">
+                      {selectedUser?.email || 'N/A'}
+                    </Text>
                   </View>
                   <View>
-                    <Text className="text-foreground/30 text-[10px] font-bold uppercase tracking-widest mb-1">Phone Number</Text>
-                    <Text className="text-foreground font-medium">{selectedUser?.phoneNumber || 'N/A'}</Text>
+                    <Text className="text-foreground/50 text-xs mb-0.5">Phone Number</Text>
+                    <Text
+                      className="text-foreground font-medium text-sm"
+                      style={{ fontVariant: ['tabular-nums'] }}
+                    >
+                      {selectedUser?.phoneNumber || 'N/A'}
+                    </Text>
                   </View>
                 </View>
               </View>
 
               {selectedUser?.isManual && (
-                <View className="bg-amber-500/10 border border-amber-500/20 p-5 rounded-3xl mb-8 flex-row items-center">
-                  <MaterialCommunityIcons name="account-cog" size={24} color="#f59e0b" />
-                  <View className="ml-4">
-                    <Text className="text-amber-500 font-bold">Manual Account</Text>
-                    <Text className="text-amber-500/60 text-xs">This account is managed by the administration.</Text>
+                <View className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-2xl mb-5 flex-row items-center">
+                  <MaterialCommunityIcons name="account-cog" size={22} color="#f59e0b" />
+                  <View className="ml-3 flex-1">
+                    <Text className="text-amber-500 font-semibold text-sm">Manual Account</Text>
+                    <Text className="text-amber-500/75 text-xs">
+                      Managed directly by the cooperative administration.
+                    </Text>
                   </View>
                 </View>
               )}
 
-              <Button 
-                title="Record Payment" 
+              <Button
+                title="Record Payment"
                 className="mb-3"
                 onPress={() => {
                   setIsDetailModalVisible(false);
@@ -502,8 +637,8 @@ export default function Members() {
                 }}
               />
 
-              <Button 
-                title="Surety History" 
+              <Button
+                title="Surety History"
                 variant="outline"
                 className="mb-3"
                 onPress={() => {
@@ -512,9 +647,9 @@ export default function Members() {
                 }}
               />
 
-              <Button 
-                title="Close Profile" 
-                variant="outline"
+              <Button
+                title="Close Profile"
+                variant="ghost"
                 onPress={() => {
                   setIsDetailModalVisible(false);
                   setSelectedUser(null);
@@ -533,41 +668,39 @@ export default function Members() {
         onRequestClose={() => setIsSuretyHistoryVisible(false)}
       >
         <View className="flex-1 justify-end bg-black/60">
-          <View className="bg-surface rounded-t-[3rem] p-8 pb-12 border-t border-border max-h-[85%]">
-            <View className="w-12 h-1.5 bg-foreground/10 rounded-full self-center mb-8" />
-            
-            <View className="flex-row justify-between items-center mb-6">
-              <View>
-                <Text className="text-foreground/50 text-[10px] font-black uppercase tracking-widest mb-1">Guarantor Protocol</Text>
-                <Text className="text-foreground font-black text-2xl" numberOfLines={1}>
-                  Surety History
-                </Text>
-                <Text className="text-primary text-[11px] font-bold">
-                  {selectedUser?.firstName} {selectedUser?.lastName}
-                </Text>
-              </View>
+          <View className="bg-surface rounded-t-3xl p-6 pb-10 border-t border-border max-h-[85%]">
+            <View className="w-10 h-1 bg-foreground/20 rounded-full self-center mb-6" />
+
+            <View className="mb-5">
+              <Text className="text-foreground font-bold text-xl" numberOfLines={1}>
+                Surety History
+              </Text>
+              <Text className="text-primary text-xs font-semibold mt-0.5">
+                {selectedUser?.firstName} {selectedUser?.lastName}
+              </Text>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} className="mb-6">
+            <ScrollView showsVerticalScrollIndicator={false} className="mb-5">
               {isLoadingSurety ? (
-                <View className="py-20 items-center justify-center">
-                  <Text className="text-foreground/50 font-bold">Loading records...</Text>
+                <View className="py-16 items-center justify-center">
+                  <Text className="text-foreground/50 text-xs font-medium">Loading records...</Text>
                 </View>
               ) : memberSuretyHistory.length === 0 ? (
-                <View className="py-20 items-center justify-center bg-foreground/5 rounded-3xl border border-dashed border-border">
-                  <Text className="text-foreground/30 font-medium italic text-center px-10">
+                <View className="py-16 items-center justify-center bg-foreground/5 rounded-2xl border border-dashed border-border">
+                  <Text className="text-foreground/50 text-xs text-center px-8">
                     No surety history records found for this member.
                   </Text>
                 </View>
               ) : (
                 memberSuretyHistory.map((item: any) => {
-                  const isApplicant = item.user?._id === selectedUser?._id || item.user === selectedUser?._id;
-                  
-                  // Get status for this user if they are the surety
-                  const mySuretyObj = item.sureties?.find((s: any) => s.user?._id === selectedUser?._id || s.user === selectedUser?._id);
+                  const isApplicant =
+                    item.user?._id === selectedUser?._id || item.user === selectedUser?._id;
+                  const mySuretyObj = item.sureties?.find(
+                    (s: any) => s.user?._id === selectedUser?._id || s.user === selectedUser?._id
+                  );
                   const myStatus = mySuretyObj?.status || 'unknown';
-
-                  const approvedCount = item.sureties?.filter((s: any) => s.status === 'approved').length || 0;
+                  const approvedCount =
+                    item.sureties?.filter((s: any) => s.status === 'approved').length || 0;
                   const totalCount = item.sureties?.length || 0;
                   const hasRejected = item.sureties?.some((s: any) => s.status === 'rejected');
 
@@ -578,72 +711,125 @@ export default function Members() {
                   };
 
                   return (
-                    <View key={item._id} className="bg-foreground/5 rounded-3xl p-5 mb-4 border border-border/50">
-                      <View className="flex-row justify-between items-start mb-3">
-                        <View className="flex-row items-center">
-                          <View className={`px-2 py-0.5 rounded border ${
-                            isApplicant ? 'bg-blue-500/10 border-blue-500/20' : 'bg-purple-500/10 border-purple-500/20'
-                          }`}>
-                            <Text className={`text-[8px] font-black uppercase ${isApplicant ? 'text-blue-400' : 'text-purple-400'}`}>
+                    <View
+                      key={item._id}
+                      className="bg-foreground/5 rounded-2xl p-4 mb-3 border border-border"
+                    >
+                      <View className="flex-row justify-between items-start mb-2.5">
+                        <View className="flex-row items-center gap-2">
+                          <View
+                            className={`px-2 py-0.5 rounded-full border ${
+                              isApplicant
+                                ? 'bg-blue-500/10 border-blue-500/20'
+                                : 'bg-purple-500/10 border-purple-500/20'
+                            }`}
+                          >
+                            <Text
+                              className={`text-[10px] font-semibold ${
+                                isApplicant ? 'text-blue-400' : 'text-purple-400'
+                              }`}
+                            >
                               {isApplicant ? 'Applicant' : 'Surety'}
                             </Text>
                           </View>
-                          <Text className="text-foreground/40 text-[10px] font-bold ml-2">
+                          <Text
+                            className="text-foreground/50 text-xs"
+                            style={{ fontVariant: ['tabular-nums'] }}
+                          >
                             {formatDate(item.createdAt)}
                           </Text>
                         </View>
-                        <Text className="text-foreground font-black text-base">{formatCurrency(item.amount)}</Text>
+                        <Text
+                          className="text-foreground font-bold text-base"
+                          style={{ fontVariant: ['tabular-nums'] }}
+                        >
+                          {formatCurrency(item.amount)}
+                        </Text>
                       </View>
 
                       <View className="mb-3">
                         {isApplicant ? (
                           <View>
-                            <Text className="text-foreground/35 text-[9px] font-bold uppercase tracking-wider mb-0.5">Their Sureties</Text>
-                            <Text className="text-foreground font-bold text-xs" numberOfLines={2}>
+                            <Text className="text-foreground/50 text-[11px] mb-0.5">
+                              Their Sureties
+                            </Text>
+                            <Text className="text-foreground font-medium text-xs" numberOfLines={2}>
                               {item.sureties && item.sureties.length > 0
-                                ? item.sureties.map((s: any) => {
-                                    const name = s.user ? `${s.user.firstName} ${s.user.lastName}` : 'Unknown member';
-                                    return `${name} (${s.status})`;
-                                  }).join(', ')
+                                ? item.sureties
+                                    .map((s: any) => {
+                                      const name = s.user
+                                        ? `${s.user.firstName} ${s.user.lastName}`
+                                        : 'Unknown member';
+                                      return `${name} (${s.status})`;
+                                    })
+                                    .join(', ')
                                 : 'No sureties assigned'}
                             </Text>
                           </View>
                         ) : (
                           <View>
-                            <Text className="text-foreground/35 text-[9px] font-bold uppercase tracking-wider mb-0.5">Applicant</Text>
-                            <Text className="text-foreground font-bold text-xs">
-                              {item.user ? `${item.user.firstName} ${item.user.lastName}` : 'System Subject'}
+                            <Text className="text-foreground/50 text-[11px] mb-0.5">Applicant</Text>
+                            <Text className="text-foreground font-semibold text-xs">
+                              {item.user
+                                ? `${item.user.firstName} ${item.user.lastName}`
+                                : 'System Subject'}
                             </Text>
                           </View>
                         )}
                       </View>
 
-                      <View className="flex-row justify-between items-center pt-3 border-t border-border/30">
-                        <Text className="text-foreground/30 text-[8px] font-bold uppercase">Verification Status</Text>
-                        <View className="flex-row items-center">
+                      <View className="flex-row justify-between items-center pt-2.5 border-t border-border">
+                        <Text className="text-foreground/50 text-xs">Status</Text>
+                        <View className="flex-row items-center gap-1.5">
                           {isApplicant ? (
                             <>
-                              <MaterialCommunityIcons 
-                                name={approvedCount === totalCount ? 'check-circle' : hasRejected ? 'close-circle' : 'clock-outline'} 
-                                size={12} 
-                                color={approvedCount === totalCount ? '#10b981' : hasRejected ? '#ef4444' : '#f59e0b'} 
+                              <MaterialCommunityIcons
+                                name={
+                                  approvedCount === totalCount
+                                    ? 'check-circle'
+                                    : hasRejected
+                                    ? 'close-circle'
+                                    : 'clock-outline'
+                                }
+                                size={14}
+                                color={
+                                  approvedCount === totalCount
+                                    ? '#10b981'
+                                    : hasRejected
+                                    ? '#ef4444'
+                                    : '#f59e0b'
+                                }
                               />
-                              <Text 
-                                className="text-[9px] font-black uppercase ml-1"
-                                style={{ color: approvedCount === totalCount ? '#10b981' : hasRejected ? '#ef4444' : '#f59e0b' }}
+                              <Text
+                                className="text-xs font-semibold"
+                                style={{
+                                  color:
+                                    approvedCount === totalCount
+                                      ? '#10b981'
+                                      : hasRejected
+                                      ? '#ef4444'
+                                      : '#f59e0b',
+                                  fontVariant: ['tabular-nums'],
+                                }}
                               >
                                 {approvedCount}/{totalCount} Approved
                               </Text>
                             </>
                           ) : (
                             <>
-                              <MaterialCommunityIcons 
-                                name={myStatus === 'approved' ? 'check-circle' : myStatus === 'rejected' ? 'close-circle' : 'clock-outline'} 
-                                size={12} 
-                                color={getStatusColor(myStatus)} 
+                              <MaterialCommunityIcons
+                                name={
+                                  myStatus === 'approved'
+                                    ? 'check-circle'
+                                    : myStatus === 'rejected'
+                                    ? 'close-circle'
+                                    : 'clock-outline'
+                                }
+                                size={14}
+                                color={getStatusColor(myStatus)}
                               />
-                              <Text 
-                                className="text-[9px] font-black uppercase ml-1"
+                              <Text
+                                className="text-xs font-semibold capitalize"
                                 style={{ color: getStatusColor(myStatus) }}
                               >
                                 {myStatus}
@@ -658,8 +844,8 @@ export default function Members() {
               )}
             </ScrollView>
 
-            <Button 
-              title="Close Record" 
+            <Button
+              title="Close Record"
               variant="outline"
               onPress={() => {
                 setIsSuretyHistoryVisible(false);
@@ -678,67 +864,69 @@ export default function Members() {
         animationType="slide"
         onRequestClose={() => setIsEnrollModalVisible(false)}
       >
-        <View className="flex-1 justify-end bg-black/80">
-          <View className="bg-surface rounded-t-[3rem] p-8 pb-12 border-t border-border">
-            <View className="w-12 h-1.5 bg-foreground/10 rounded-full self-center mb-8" />
-            
-            <Text className="text-foreground font-black text-2xl mb-2">Enroll Member</Text>
-            <Text className="text-foreground/40 mb-8 font-medium">Create a manual record for a member without digital access.</Text>
+        <View className="flex-1 justify-end bg-black/75">
+          <View className="bg-surface rounded-t-3xl p-6 pb-10 border-t border-border">
+            <View className="w-10 h-1 bg-foreground/20 rounded-full self-center mb-5" />
 
-            <ScrollView showsVerticalScrollIndicator={false} className="max-h-[60%] mb-6">
-              <View className="flex-row space-x-4">
-                <Input 
+            <Text className="text-foreground font-bold text-xl mb-1">Enroll Member</Text>
+            <Text className="text-foreground/55 text-xs mb-5">
+              Create a manual record for a member without digital access.
+            </Text>
+
+            <ScrollView showsVerticalScrollIndicator={false} className="max-h-[60%] mb-5">
+              <View className="flex-row gap-3">
+                <Input
                   label="First Name"
                   containerClassName="flex-1"
                   value={newMember.firstName}
-                  onChangeText={(val) => setNewMember({...newMember, firstName: val})}
+                  onChangeText={val => setNewMember({ ...newMember, firstName: val })}
                 />
-                <Input 
+                <Input
                   label="Last Name"
                   containerClassName="flex-1"
                   value={newMember.lastName}
-                  onChangeText={(val) => setNewMember({...newMember, lastName: val})}
+                  onChangeText={val => setNewMember({ ...newMember, lastName: val })}
                 />
               </View>
-              <Input 
+              <Input
                 label="Phone Number"
                 keyboardType="phone-pad"
                 value={newMember.phoneNumber}
-                onChangeText={(val) => setNewMember({...newMember, phoneNumber: val})}
+                onChangeText={val => setNewMember({ ...newMember, phoneNumber: val })}
               />
-              <Input 
+              <Input
                 label="Email (Optional)"
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={newMember.email}
-                onChangeText={(val) => setNewMember({...newMember, email: val})}
+                onChangeText={val => setNewMember({ ...newMember, email: val })}
               />
-              <View className="flex-row space-x-4">
-                <Input 
+              <View className="flex-row gap-3">
+                <Input
                   label="Join Date (YYYY-MM-DD)"
                   containerClassName="flex-1"
                   value={newMember.joinDate}
-                  onChangeText={(val) => setNewMember({...newMember, joinDate: val})}
+                  onChangeText={val => setNewMember({ ...newMember, joinDate: val })}
                 />
-                <Input 
+                <Input
                   label="Opening Balance (₦)"
                   containerClassName="flex-1"
                   keyboardType="numeric"
                   value={newMember.accountBalance}
-                  onChangeText={(val) => setNewMember({...newMember, accountBalance: val})}
+                  onChangeText={val => setNewMember({ ...newMember, accountBalance: val })}
                 />
               </View>
             </ScrollView>
 
-            <View className="flex-row space-x-4">
-              <Button 
-                title="Cancel" 
+            <View className="flex-row gap-3">
+              <Button
+                title="Cancel"
                 variant="outline"
                 className="flex-1"
                 onPress={() => setIsEnrollModalVisible(false)}
               />
-              <Button 
-                title="Enroll Member" 
+              <Button
+                title="Enroll Member"
                 className="flex-1"
                 isLoading={enrollMutation.isPending}
                 onPress={() => enrollMutation.mutate(newMember)}
@@ -755,92 +943,122 @@ export default function Members() {
         animationType="slide"
         onRequestClose={() => setIsRecordPaymentModalVisible(false)}
       >
-        <View className="flex-1 justify-end bg-black/80">
-          <View className="bg-surface rounded-t-[3rem] p-8 pb-12 border-t border-border">
-            <View className="w-12 h-1.5 bg-foreground/10 rounded-full self-center mb-8" />
-            
-            <View className="flex-row items-center mb-6">
-              <View className="w-12 h-12 bg-primary/10 rounded-2xl items-center justify-center mr-4 border border-primary/20">
-                <MaterialCommunityIcons name="cash-plus" size={24} color={primaryColor} />
+        <View className="flex-1 justify-end bg-black/75">
+          <View className="bg-surface rounded-t-3xl p-6 pb-10 border-t border-border">
+            <View className="w-10 h-1 bg-foreground/20 rounded-full self-center mb-5" />
+
+            <View className="flex-row items-center mb-5">
+              <View className="w-11 h-11 bg-primary/10 rounded-xl items-center justify-center mr-3 border border-primary/20">
+                <MaterialCommunityIcons name="cash-plus" size={22} color={primaryColor} />
               </View>
-              <View>
-                <Text className="text-foreground font-black text-2xl">Record Payment</Text>
-                <Text className="text-foreground/40 font-bold uppercase tracking-widest text-[8px]">Member: {selectedUser?.firstName} {selectedUser?.lastName}</Text>
+              <View className="flex-1">
+                <Text className="text-foreground font-bold text-lg">Record Payment</Text>
+                <Text className="text-foreground/50 text-xs">
+                  {selectedUser?.firstName} {selectedUser?.lastName}
+                </Text>
               </View>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} className="max-h-[60%] mb-6">
-              <View className="flex-row bg-foreground/5 p-1 rounded-2xl mb-6">
-                <TouchableOpacity 
+            <ScrollView showsVerticalScrollIndicator={false} className="max-h-[60%] mb-5">
+              <View className="flex-row bg-foreground/5 p-1 rounded-xl mb-5">
+                <ScalePressable
                   onPress={() => setPaymentData({ ...paymentData, purpose: 'deposit' })}
-                  className={`flex-1 py-3 rounded-xl items-center ${paymentData.purpose === 'deposit' ? 'bg-primary' : ''}`}
+                  className={`flex-1 py-2.5 rounded-lg items-center ${
+                    paymentData.purpose === 'deposit' ? 'bg-primary' : ''
+                  }`}
                 >
-                  <Text className={`font-bold text-xs uppercase tracking-widest ${paymentData.purpose === 'deposit' ? 'text-white' : 'text-foreground/40'}`}>Savings</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
+                  <Text
+                    className={`font-semibold text-xs ${
+                      paymentData.purpose === 'deposit' ? 'text-white' : 'text-foreground/60'
+                    }`}
+                  >
+                    Savings
+                  </Text>
+                </ScalePressable>
+                <ScalePressable
                   onPress={() => setPaymentData({ ...paymentData, purpose: 'loan_repayment' })}
-                  className={`flex-1 py-3 rounded-xl items-center ${paymentData.purpose === 'loan_repayment' ? 'bg-primary' : ''}`}
+                  className={`flex-1 py-2.5 rounded-lg items-center ${
+                    paymentData.purpose === 'loan_repayment' ? 'bg-primary' : ''
+                  }`}
                 >
-                  <Text className={`font-bold text-xs uppercase tracking-widest ${paymentData.purpose === 'loan_repayment' ? 'text-white' : 'text-foreground/40'}`}>Loan Payback</Text>
-                </TouchableOpacity>
+                  <Text
+                    className={`font-semibold text-xs ${
+                      paymentData.purpose === 'loan_repayment'
+                        ? 'text-white'
+                        : 'text-foreground/60'
+                    }`}
+                  >
+                    Loan Repayment
+                  </Text>
+                </ScalePressable>
               </View>
 
-              <Input 
+              <Input
                 label="Amount (₦)"
                 placeholder="0.00"
                 keyboardType="numeric"
                 value={paymentData.amount}
-                onChangeText={(val) => setPaymentData({ ...paymentData, amount: val })}
+                onChangeText={val => setPaymentData({ ...paymentData, amount: val })}
               />
 
-              <Input 
+              <Input
                 label="Description / Note"
                 placeholder="e.g. Cash received in office"
                 value={paymentData.description}
-                onChangeText={(val) => setPaymentData({ ...paymentData, description: val })}
+                onChangeText={val => setPaymentData({ ...paymentData, description: val })}
               />
 
-              <Text className="text-foreground/60 text-xs font-black uppercase tracking-widest mb-3">Proof of Payment</Text>
-              
+              <Text className="text-foreground/60 text-xs font-semibold mb-2.5">
+                Proof of Payment
+              </Text>
+
               {paymentData.receiptImage ? (
-                <View className="relative w-full h-48 rounded-3xl overflow-hidden mb-6 border border-border">
+                <View className="relative w-full h-44 rounded-2xl overflow-hidden mb-5 border border-border">
                   <Image source={{ uri: paymentData.receiptImage }} className="w-full h-full" />
-                  <TouchableOpacity 
+                  <ScalePressable
                     onPress={() => setPaymentData({ ...paymentData, receiptImage: null })}
-                    className="absolute top-4 right-4 bg-black/60 w-10 h-10 rounded-full items-center justify-center"
+                    className="absolute top-3 right-3 bg-black/65 w-9 h-9 rounded-full items-center justify-center"
                   >
-                    <MaterialCommunityIcons name="close" size={20} color="white" />
-                  </TouchableOpacity>
+                    <MaterialCommunityIcons name="close" size={18} color="white" />
+                  </ScalePressable>
                 </View>
               ) : (
-                <View className="flex-row space-x-4 mb-6">
-                  <TouchableOpacity 
+                <View className="flex-row gap-3 mb-5">
+                  <ScalePressable
                     onPress={takePhoto}
-                    className="flex-1 bg-foreground/5 border border-dashed border-border p-6 rounded-3xl items-center justify-center"
+                    className="flex-1 bg-foreground/5 border border-dashed border-border p-5 rounded-2xl items-center justify-center"
                   >
-                    <MaterialCommunityIcons name="camera-outline" size={32} color="rgba(var(--foreground), 0.35)" />
-                    <Text className="text-foreground/40 text-[10px] font-bold uppercase tracking-widest mt-2">Take Photo</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity 
+                    <MaterialCommunityIcons
+                      name="camera-outline"
+                      size={26}
+                      color={mutedIconColor}
+                    />
+                    <Text className="text-foreground/60 text-xs font-medium mt-2">Take Photo</Text>
+                  </ScalePressable>
+                  <ScalePressable
                     onPress={pickImage}
-                    className="flex-1 bg-foreground/5 border border-dashed border-border p-6 rounded-3xl items-center justify-center"
+                    className="flex-1 bg-foreground/5 border border-dashed border-border p-5 rounded-2xl items-center justify-center"
                   >
-                    <MaterialCommunityIcons name="image-outline" size={32} color="rgba(var(--foreground), 0.35)" />
-                    <Text className="text-foreground/40 text-[10px] font-bold uppercase tracking-widest mt-2">Gallery</Text>
-                  </TouchableOpacity>
+                    <MaterialCommunityIcons
+                      name="image-outline"
+                      size={26}
+                      color={mutedIconColor}
+                    />
+                    <Text className="text-foreground/60 text-xs font-medium mt-2">Gallery</Text>
+                  </ScalePressable>
                 </View>
               )}
             </ScrollView>
 
-            <View className="flex-row space-x-4">
-              <Button 
-                title="Cancel" 
+            <View className="flex-row gap-3">
+              <Button
+                title="Cancel"
                 variant="outline"
                 className="flex-1"
                 onPress={() => setIsRecordPaymentModalVisible(false)}
               />
-              <Button 
-                title="Record & Upload" 
+              <Button
+                title="Record & Upload"
                 className="flex-1"
                 disabled={!paymentData.amount || !paymentData.receiptImage}
                 isLoading={recordPaymentMutation.isPending}
@@ -859,37 +1077,38 @@ export default function Members() {
         onRequestClose={() => setIsApprovalModalVisible(false)}
       >
         <View className="flex-1 justify-end bg-black/60">
-          <View className="bg-surface rounded-t-[3rem] p-8 pb-12 border-t border-border">
-            <View className="w-12 h-1.5 bg-foreground/10 rounded-full self-center mb-8" />
-            
-            <Text className="text-foreground font-black text-2xl mb-2">Approve Registration</Text>
-            <Text className="text-foreground/40 mb-8 font-medium">
-              Set initial balances for {selectedUser?.firstName}. These fields are usually for migration purposes.
+          <View className="bg-surface rounded-t-3xl p-6 pb-10 border-t border-border">
+            <View className="w-10 h-1 bg-foreground/20 rounded-full self-center mb-5" />
+
+            <Text className="text-foreground font-bold text-xl mb-1">Approve Registration</Text>
+            <Text className="text-foreground/55 text-xs mb-5">
+              Set initial balances for {selectedUser?.firstName}. These fields are usually for
+              migration purposes.
             </Text>
 
-            <Input 
+            <Input
               label="Initial Savings Balance (₦)"
               keyboardType="numeric"
               value={initialDeposit}
               onChangeText={setInitialDeposit}
             />
 
-            <Input 
+            <Input
               label="Initial Loan Balance (₦)"
               keyboardType="numeric"
               value={initialLoan}
               onChangeText={setInitialLoan}
             />
 
-            <View className="flex-row space-x-4 mt-4">
-              <Button 
-                title="Cancel" 
+            <View className="flex-row gap-3 mt-4">
+              <Button
+                title="Cancel"
                 variant="outline"
                 className="flex-1"
                 onPress={() => setIsApprovalModalVisible(false)}
               />
-              <Button 
-                title="Approve" 
+              <Button
+                title="Approve"
                 className="flex-1"
                 isLoading={approveMutation.isPending}
                 onPress={confirmApproval}
