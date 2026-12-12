@@ -3,15 +3,33 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { toast } from 'react-hot-toast';
+import {
+  FiAlertCircle,
+  FiCheck,
+  FiClock,
+  FiShield,
+  FiUser,
+  FiX,
+} from 'react-icons/fi';
 import { Loan } from '@/app/types';
-import { FaUserShield, FaCheck, FaTimes, FaHistory, FaUserCircle } from 'react-icons/fa';
+
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 export default function SuretyPage() {
   const [requests, setRequests] = useState<Loan[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [respondingId, setRespondingId] = useState<string | null>(null);
+
+  // Decline modal state
+  const [declineTarget, setDeclineTarget] = useState<Loan | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+
   const router = useRouter();
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     const fetchSuretyData = async () => {
@@ -31,11 +49,11 @@ export default function SuretyPage() {
           }),
         ]);
 
-        setRequests(requestsRes.data);
-        setHistory(historyRes.data);
+        setRequests(requestsRes.data || []);
+        setHistory(historyRes.data || []);
         setLoading(false);
-      } catch (error) {
-        console.error('Error fetching surety data:', error);
+      } catch (err) {
+        console.error('Error fetching surety data:', err);
         setError('Failed to load surety requests. Please try again.');
         setLoading(false);
       }
@@ -43,46 +61,57 @@ export default function SuretyPage() {
     fetchSuretyData();
   }, [router]);
 
-  const handleResponse = async (loanId: string, status: 'approved' | 'rejected') => {
+  const submitResponse = async (
+    loanId: string,
+    status: 'approved' | 'rejected',
+    reason?: string
+  ) => {
+    setRespondingId(loanId);
     try {
-      let rejectionReason = '';
-
-      if (status === 'rejected') {
-        rejectionReason = prompt('Please provide a reason for rejecting this surety request:') || '';
-        if (!rejectionReason.trim()) {
-          alert('Rejection reason is required');
-          return;
-        }
-      }
-
       const token = localStorage.getItem('token');
       await axios.put(
         `${process.env.NEXT_PUBLIC_API_URL}/loans/${loanId}/surety-response`,
-        { status, rejectionReason: rejectionReason || undefined },
+        { status, rejectionReason: reason || undefined },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      alert(`Request ${status} successfully!`);
+      toast.success(`Surety request ${status} successfully.`);
 
-      // Move from requests to history
-      const respondedRequest = requests.find(req => req._id === loanId);
-      setRequests(requests.filter(req => req._id !== loanId));
+      const respondedRequest = requests.find((req) => req._id === loanId);
+      setRequests((prev) => prev.filter((req) => req._id !== loanId));
       if (respondedRequest) {
-        setHistory([{ ...respondedRequest, myStatus: status }, ...history]);
+        setHistory((prev) => [{ ...respondedRequest, myStatus: status }, ...prev]);
       }
-    } catch (error: any) {
-      console.error('Error responding to surety request:', error);
-      const errorMessage = error.response?.data?.message || 'Failed to respond to the request. Please try again.';
-      alert(errorMessage);
+      setDeclineTarget(null);
+      setRejectionReason('');
+    } catch (err: any) {
+      console.error('Error responding to surety request:', err);
+      toast.error(
+        err.response?.data?.message || 'Failed to respond to the request. Please try again.'
+      );
+    } finally {
+      setRespondingId(null);
     }
   };
 
+  const handleConfirmDecline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!declineTarget) return;
+    if (!rejectionReason.trim()) {
+      toast.error('Please provide a reason for declining.');
+      return;
+    }
+    await submitResponse(declineTarget._id, 'rejected', rejectionReason.trim());
+  };
+
   const getMySuretyStatus = (loan: any) => {
-    if (loan.myStatus) return loan.myStatus; // Fast local update
+    if (loan.myStatus) return loan.myStatus;
     try {
       const myId = JSON.parse(atob(localStorage.getItem('token')?.split('.')[1] || '{}')).id;
-      const mySuretyObj = loan.sureties?.find((s: any) => s.user === myId || (s.user && s.user._id === myId));
+      const mySuretyObj = loan.sureties?.find(
+        (s: any) => s.user === myId || (s.user && s.user._id === myId)
+      );
       return mySuretyObj?.status || 'unknown';
-    } catch (e) {
+    } catch {
       return 'unknown';
     }
   };
@@ -90,9 +119,9 @@ export default function SuretyPage() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <div className="text-center">
-          <div className="loader mb-4 h-8 w-8 rounded-full border-4 border-t-4 border-gray-202 border-t-primary animate-spin"></div>
-          <p className="text-tertiary-text">Synchronizing Surety Requests...</p>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-7 h-7 border-2 border-primary/25 border-t-primary rounded-full animate-spin" />
+          <p className="text-secondary-text text-xs font-medium">Loading surety requests...</p>
         </div>
       </div>
     );
@@ -100,184 +129,323 @@ export default function SuretyPage() {
 
   if (error) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <p className="text-red-500 font-bold">{error}</p>
+      <div className="surface-card p-8 text-center">
+        <FiAlertCircle className="w-7 h-7 text-red-500 mx-auto mb-2.5" />
+        <p className="text-sm font-semibold text-red-500">{error}</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 md:space-y-8 pb-20 text-primary-text w-full max-w-full min-w-0 overflow-x-hidden">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 sm:gap-4 md:gap-6 w-full min-w-0">
-        <div className="min-w-0">
-          <span className="text-primary text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] sm:tracking-[0.4em] mb-1 sm:mb-1.5 block">Security Protocol</span>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black text-primary-text tracking-tighter truncate">
-            Surety <span className="text-tertiary-text">Verification</span>
-          </h1>
-        </div>
+    <div className="space-y-8 pb-16 text-primary-text w-full max-w-full min-w-0">
+      <div>
+        <span className="text-xs font-semibold text-primary block mb-1">Guarantors</span>
+        <h1 className="font-display font-normal text-3xl sm:text-4xl text-primary-text tracking-[-0.025em]">
+          Surety Requests
+        </h1>
       </div>
 
-      <div className="space-y-4 sm:space-y-6 md:space-y-8 w-full min-w-0 max-w-full">
-        <section className="w-full min-w-0 max-w-full">
-          <div className="flex items-center gap-2 sm:gap-2.5 mb-3 sm:mb-4 md:mb-6">
-             <FaUserShield className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5" />
-             <h2 className="text-base sm:text-lg md:text-xl font-black tracking-tighter uppercase">Inbound Requests</h2>
-          </div>
-          
-          {requests.length === 0 ? (
-            <div className="card-premium p-6 sm:p-8 md:p-12 text-center bg-surface border-dashed border-border flex flex-col items-center w-full min-w-0 max-w-full">
-              <p className="text-tertiary-text text-[8px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-wider italic mb-1.5 sm:mb-2">No pending verification cycles</p>
-              <p className="text-xs sm:text-sm font-medium text-secondary-text">You have no active requests requiring your authentication.</p>
+      {/* Pending Requests */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <FiShield className="text-primary w-4 h-4" />
+          <h2 className="text-base font-semibold text-primary-text font-sans tracking-tight">
+            Pending Requests
+          </h2>
+          {requests.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary tabular-nums">
+              {requests.length}
+            </span>
+          )}
+        </div>
+
+        {requests.length === 0 ? (
+          <div className="surface-card p-10 text-center">
+            <div className="w-11 h-11 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto mb-3">
+              <FiShield className="w-5 h-5" />
             </div>
-          ) : (
-            <div className="grid gap-3 sm:gap-4 md:gap-6 sm:grid-cols-2 w-full min-w-0 max-w-full">
-              {requests.map(request => (
-                <div key={request._id} className="card-premium bg-surface border-border p-3.5 sm:p-5 md:p-6 flex flex-col justify-between group hover:border-primary/30 transition-all duration-500 w-full min-w-0 max-w-full">
-                  <div className="flex items-center gap-2.5 sm:gap-3 md:gap-4 mb-3 sm:mb-4 md:mb-6 min-w-0">
-                     <div className="w-9 h-9 sm:w-10 sm:h-10 md:w-12 md:h-12 rounded-lg sm:rounded-xl bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all shrink-0">
-                        <FaUserCircle className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
-                     </div>
-                     <div className="min-w-0 flex-1">
-                        <p className="font-black text-sm sm:text-base md:text-lg text-primary-text tracking-tighter leading-none mb-1 truncate">
-                          {request.user ? `${request.user.firstName} ${request.user.lastName}` : 'Unknown Applicant'}
-                        </p>
-                        <p className="text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider">Protocol Identification</p>
-                     </div>
-                  </div>
-                  
-                  <div className="bg-surface-lighter rounded-lg sm:rounded-xl md:rounded-2xl p-2.5 sm:p-3 md:p-4 border border-border mb-3 sm:mb-4 md:mb-6 w-full min-w-0">
-                     <p className="text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider mb-0.5 sm:mb-1 leading-none text-center">Value Endorsement</p>
-                     <p className="text-lg sm:text-xl md:text-2xl font-black text-primary-text text-center tracking-tighter">₦{request.amount?.toLocaleString()}</p>
+            <p className="text-sm font-semibold text-primary-text">All caught up</p>
+            <p className="text-xs text-secondary-text mt-1">
+              You have no pending surety requests awaiting your response.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {requests.map((request) => {
+              const isBusy = respondingId === request._id;
+              return (
+                <div key={request._id} className="surface-card p-5 sm:p-6 flex flex-col justify-between">
+                  <div className="flex items-center gap-3.5 mb-5 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                      <FiUser className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-base text-primary-text truncate">
+                        {request.user
+                          ? `${request.user.firstName} ${request.user.lastName}`
+                          : 'Unknown Applicant'}
+                      </p>
+                      <p className="text-xs text-secondary-text">Loan Applicant</p>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 sm:gap-2.5 md:gap-3 w-full min-w-0">
-                    <button 
-                      onClick={() => handleResponse(request._id, 'approved')} 
-                      className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 md:py-3 bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 rounded-lg sm:rounded-xl text-[8px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-wider hover:bg-emerald-500 hover:text-white transition-all"
+                  <div className="rounded-xl p-4 bg-[var(--surface-subtle)] shadow-[0_0_0_1px_var(--hairline-border)] mb-5 text-center">
+                    <p className="text-xs font-medium text-secondary-text mb-1">Loan Amount</p>
+                    <p className="text-2xl font-bold text-primary-text tracking-tight tabular-nums">
+                      ₦{request.amount?.toLocaleString('en-NG')}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => submitResponse(request._id, 'approved')}
+                      className="flex items-center justify-center gap-1.5 py-2.5 px-3 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white rounded-xl text-xs font-semibold transition-colors btn-tactile disabled:opacity-50"
                     >
-                      <FaCheck className="h-2 w-2 sm:h-2.5 sm:w-2.5" /> Authenticate
+                      <FiCheck className="w-3.5 h-3.5" />
+                      <span>Approve</span>
                     </button>
-                    <button 
-                      onClick={() => handleResponse(request._id, 'rejected')} 
-                      className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 md:py-3 bg-red-500/10 text-red-500 border border-red-500/20 rounded-lg sm:rounded-xl text-[8px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-wider hover:bg-red-500 hover:text-white transition-all"
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setDeclineTarget(request);
+                        setRejectionReason('');
+                      }}
+                      className="flex items-center justify-center gap-1.5 py-2.5 px-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-xl text-xs font-semibold transition-colors btn-tactile disabled:opacity-50"
                     >
-                      <FaTimes className="h-2 w-2 sm:h-2.5 sm:w-2.5" /> Decline
+                      <FiX className="w-3.5 h-3.5" />
+                      <span>Decline</span>
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="pt-3 sm:pt-6 md:pt-8 w-full min-w-0 max-w-full">
-          <div className="flex items-center gap-2 sm:gap-2.5 mb-3 sm:mb-4 md:mb-6">
-             <FaHistory className="text-primary h-3.5 w-3.5 sm:h-4 sm:w-4 md:h-5 md:w-5" />
-             <h2 className="text-base sm:text-lg md:text-xl font-black tracking-tighter uppercase">Historical Archive</h2>
+              );
+            })}
           </div>
-          
-          {history.length === 0 ? (
-            <div className="card-premium p-6 sm:p-8 md:p-12 text-center bg-surface border-border w-full min-w-0 max-w-full">
-              <p className="text-tertiary-text text-[8px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-wider">No past endorsements in registry</p>
-            </div>
-          ) : (
-            <div className="card-premium p-0 overflow-hidden bg-surface border-border w-full min-w-0 max-w-full">
-              <div className="overflow-x-auto min-h-[300px] w-full max-w-full">
-                <table className="w-full text-left border-collapse min-w-[480px] sm:min-w-full">
-                  <thead>
-                    <tr className="border-b border-border bg-surface-lighter/50">
-                      <th className="px-3 sm:px-5 lg:px-8 py-3 sm:py-4 text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider">Role</th>
-                      <th className="px-3 sm:px-5 lg:px-8 py-3 sm:py-4 text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider">Associated Party</th>
-                      <th className="px-3 sm:px-5 lg:px-8 py-3 sm:py-4 text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider">Endorsed Value</th>
-                      <th className="px-3 sm:px-5 lg:px-8 py-3 sm:py-4 text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider">Verification Status</th>
-                      <th className="px-3 sm:px-5 lg:px-8 py-3 sm:py-4 text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider text-right">Timestamp</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {history.map((item) => {
-                      let myUserId = '';
-                      try {
-                        const token = localStorage.getItem('token');
-                        if (token) {
-                          myUserId = JSON.parse(atob(token.split('.')[1] || '{}')).id;
-                        }
-                      } catch (e) {}
+        )}
+      </section>
 
-                      const isApplicant = item.user?._id === myUserId || item.user === myUserId;
-                      const status = getMySuretyStatus(item);
+      {/* Surety History */}
+      <section className="space-y-4">
+        <div className="flex items-center gap-2.5">
+          <FiClock className="text-primary w-4 h-4" />
+          <h2 className="text-base font-semibold text-primary-text font-sans tracking-tight">
+            Surety History
+          </h2>
+        </div>
 
-                      const approvedCount = item.sureties?.filter((s: any) => s.status === 'approved').length || 0;
-                      const totalCount = item.sureties?.length || 0;
-                      const hasRejected = item.sureties?.some((s: any) => s.status === 'rejected');
+        {history.length === 0 ? (
+          <div className="surface-card p-10 text-center">
+            <p className="text-sm font-medium text-primary-text">No past surety records</p>
+            <p className="text-xs text-secondary-text mt-1">
+              Your approved and declined endorsements will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="surface-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[540px]">
+                <thead>
+                  <tr className="border-b border-[var(--hairline-border)] bg-[var(--surface-subtle)]">
+                    <th className="px-5 py-3 text-xs font-semibold text-secondary-text">Role</th>
+                    <th className="px-5 py-3 text-xs font-semibold text-secondary-text">
+                      Associated Party
+                    </th>
+                    <th className="px-5 py-3 text-xs font-semibold text-secondary-text">Amount</th>
+                    <th className="px-5 py-3 text-xs font-semibold text-secondary-text">Status</th>
+                    <th className="px-5 py-3 text-xs font-semibold text-secondary-text text-right">
+                      Date
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--hairline-border)]">
+                  {history.map((item) => {
+                    let myUserId = '';
+                    try {
+                      const token = localStorage.getItem('token');
+                      if (token) {
+                        myUserId = JSON.parse(atob(token.split('.')[1] || '{}')).id;
+                      }
+                    } catch {
+                      // ignore malformed token
+                    }
 
-                      return (
-                        <tr key={item._id} className="group hover:bg-surface-lighter transition-colors">
-                          <td className="px-3 sm:px-5 lg:px-8 py-3 sm:py-5 whitespace-nowrap">
-                            <span className={`inline-flex items-center px-1.5 sm:px-2 py-0.5 rounded text-[7px] sm:text-[8px] md:text-[9px] font-black uppercase tracking-wider ${
-                              isApplicant ? 'bg-blue-500/10 text-blue-400 border border-blue-500/20' : 'bg-purple-500/10 text-purple-400 border border-purple-500/20'
-                            }`}>
-                              {isApplicant ? 'Applicant' : 'Surety'}
-                            </span>
-                          </td>
-                          <td className="px-3 sm:px-5 lg:px-8 py-3 sm:py-5">
-                            {isApplicant ? (
-                              <div className="flex flex-col gap-0.5 max-w-[140px] sm:max-w-xs min-w-0">
-                                <span className="text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider leading-none">Your Sureties:</span>
-                                <p className="font-bold text-primary-text text-xs truncate">
-                                  {item.sureties && item.sureties.length > 0
-                                    ? item.sureties.map((s: any) => {
-                                        const name = s.user ? `${s.user.firstName} ${s.user.lastName}` : 'Unknown member';
+                    const isApplicant = item.user?._id === myUserId || item.user === myUserId;
+                    const status = getMySuretyStatus(item);
+                    const approvedCount =
+                      item.sureties?.filter((s: any) => s.status === 'approved').length || 0;
+                    const totalCount = item.sureties?.length || 0;
+                    const hasRejected = item.sureties?.some((s: any) => s.status === 'rejected');
+
+                    return (
+                      <tr
+                        key={item._id}
+                        className="hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+                      >
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                              isApplicant
+                                ? 'bg-blue-500/10 text-blue-500'
+                                : 'bg-purple-500/10 text-purple-400'
+                            }`}
+                          >
+                            {isApplicant ? 'Applicant' : 'Surety'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4">
+                          {isApplicant ? (
+                            <div className="max-w-xs min-w-0">
+                              <span className="text-[11px] font-medium text-tertiary-text block">
+                                Your Sureties
+                              </span>
+                              <p className="text-sm font-medium text-primary-text truncate">
+                                {item.sureties && item.sureties.length > 0
+                                  ? item.sureties
+                                      .map((s: any) => {
+                                        const name = s.user
+                                          ? `${s.user.firstName} ${s.user.lastName}`
+                                          : 'Unknown member';
                                         return `${name} (${s.status})`;
-                                      }).join(', ')
-                                    : 'No sureties assigned'}
-                                </p>
-                              </div>
-                            ) : (
-                              <div className="flex flex-col gap-0.5 min-w-0">
-                                <span className="text-[8px] sm:text-[9px] md:text-[10px] font-black text-tertiary-text uppercase tracking-wider leading-none">Applicant:</span>
-                                <p className="font-bold text-primary-text group-hover:text-primary transition-colors text-xs sm:text-sm truncate">
-                                  {item.user ? `${item.user.firstName} ${item.user.lastName}` : 'System Subject'}
-                                </p>
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-3 sm:px-5 lg:px-8 py-3 sm:py-5 whitespace-nowrap">
-                            <p className="font-black text-primary-text text-xs sm:text-sm">₦{item.amount?.toLocaleString()}</p>
-                          </td>
-                          <td className="px-3 sm:px-5 lg:px-8 py-3 sm:py-5 whitespace-nowrap">
-                            {isApplicant ? (
-                              <span className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[8px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-wider border ${
-                                approvedCount === totalCount ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500' :
-                                hasRejected ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-amber-500/10 border-amber-500/20 text-amber-500'
-                              }`}>
-                                <div className={`w-1 h-1 rounded-full ${
-                                  approvedCount === totalCount ? 'bg-emerald-500' :
-                                  hasRejected ? 'bg-red-500' : 'bg-amber-500'
-                                }`} />
-                                {approvedCount}/{totalCount} Approved
+                                      })
+                                      .join(', ')
+                                  : 'No sureties assigned'}
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="min-w-0">
+                              <span className="text-[11px] font-medium text-tertiary-text block">
+                                Applicant
                               </span>
-                            ) : (
-                              <span className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[8px] sm:text-[9px] md:text-[10px] font-black uppercase tracking-wider border ${
-                                status === 'approved' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500' : 'bg-red-500/10 border-red-500/20 text-red-500'
-                              }`}>
-                                <div className={`w-1 h-1 rounded-full ${status === 'approved' ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                                {status}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 sm:px-5 lg:px-8 py-3 sm:py-5 text-right font-black text-tertiary-text text-[9px] sm:text-[10px] md:text-xs whitespace-nowrap">
-                            {new Date(item.createdAt).toLocaleDateString()}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              <p className="text-sm font-semibold text-primary-text truncate">
+                                {item.user
+                                  ? `${item.user.firstName} ${item.user.lastName}`
+                                  : 'Cooperative Member'}
+                              </p>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap tabular-nums">
+                          <span className="font-semibold text-sm text-primary-text">
+                            ₦{item.amount?.toLocaleString('en-NG')}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap">
+                          {isApplicant ? (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${
+                                approvedCount === totalCount
+                                  ? 'bg-emerald-500/10 text-emerald-500'
+                                  : hasRejected
+                                  ? 'bg-red-500/10 text-red-500'
+                                  : 'bg-amber-500/10 text-amber-500'
+                              }`}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                              {approvedCount}/{totalCount} Approved
+                            </span>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold capitalize ${
+                                status === 'approved'
+                                  ? 'bg-emerald-500/10 text-emerald-500'
+                                  : 'bg-red-500/10 text-red-500'
+                              }`}
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                              {status}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 text-right text-xs font-medium text-secondary-text whitespace-nowrap">
+                          {new Date(item.createdAt).toLocaleDateString('en-GB', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          )}
-        </section>
-      </div>
+          </div>
+        )}
+      </section>
+
+      {/* Decline Reason Modal */}
+      <AnimatePresence>
+        {declineTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE_OUT }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+            onClick={() => setDeclineTarget(null)}
+          >
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={
+                shouldReduceMotion
+                  ? { duration: 0.16 }
+                  : { type: 'spring', bounce: 0, duration: 0.28 }
+              }
+              onClick={(e) => e.stopPropagation()}
+              className="surface-card p-6 sm:p-7 rounded-2xl w-full max-w-md"
+            >
+              <h3 className="font-display font-normal text-2xl text-primary-text mb-1.5">
+                Decline Surety Request
+              </h3>
+              <p className="text-xs sm:text-sm text-secondary-text mb-5 leading-relaxed">
+                Provide a brief reason for declining{' '}
+                <span className="font-semibold text-primary-text">
+                  {declineTarget.user
+                    ? `${declineTarget.user.firstName} ${declineTarget.user.lastName}`
+                    : 'this member'}
+                </span>
+                &apos;s loan request.
+              </p>
+
+              <form onSubmit={handleConfirmDecline} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-secondary-text mb-1.5">
+                    Reason for Declining
+                  </label>
+                  <textarea
+                    required
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    placeholder="e.g. Unable to guarantee at this time"
+                    className="input-apple h-24 resize-none"
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setDeclineTarget(null)}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-semibold text-secondary-text hover:text-primary-text bg-[var(--surface-subtle)] shadow-[0_0_0_1px_var(--hairline-border)] btn-tactile"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={respondingId === declineTarget._id}
+                    className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-semibold btn-tactile disabled:opacity-50"
+                  >
+                    {respondingId === declineTarget._id ? 'Submitting...' : 'Confirm Decline'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

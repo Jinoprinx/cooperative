@@ -7,20 +7,24 @@ import { useTenant } from '../../context/TenantContext';
 import { useTheme } from '../../context/ThemeContext';
 
 export default function TabLayout() {
-  const { tenant, isLoading: isTenantLoading } = useTenant();
+  const { isLoading: isTenantLoading } = useTenant();
   const { colorScheme, primaryColor } = useTheme();
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(insets.bottom, 12);
+  const bottomPad = Math.max(insets.bottom, 10);
 
-  const tabColors = useMemo(() => ({
-    headerBg: colorScheme === 'dark' ? '#050505' : '#ffffff',
-    headerText: colorScheme === 'dark' ? '#fff' : '#050505',
-    tabBarBg: colorScheme === 'dark' ? '#0a0a0a' : '#f9f9f9',
-    tabBarBorder: colorScheme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)',
-    inactiveText: colorScheme === 'dark' ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)',
-  }), [colorScheme]);
+  const tabColors = useMemo(
+    () => ({
+      headerBg: colorScheme === 'dark' ? '#0f172a' : '#f8fafc',
+      headerText: colorScheme === 'dark' ? '#f8fafc' : '#0f172a',
+      tabBarBg: colorScheme === 'dark' ? '#111c33' : '#ffffff',
+      tabBarBorder:
+        colorScheme === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)',
+      inactiveText:
+        colorScheme === 'dark' ? 'rgba(248,250,252,0.45)' : 'rgba(15,23,42,0.45)',
+    }),
+    [colorScheme]
+  );
 
-  // ONLY show spinner if we are in the middle of a state transition (loading)
   if (isTenantLoading) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
@@ -36,14 +40,15 @@ export default function TabLayout() {
         headerShown: true,
         headerStyle: {
           backgroundColor: tabColors.headerBg,
-          borderBottomWidth: 0,
+          borderBottomWidth: 1,
+          borderBottomColor: tabColors.tabBarBorder,
           elevation: 0,
           shadowOpacity: 0,
         },
         headerTitleStyle: {
           color: tabColors.headerText,
-          fontWeight: 'bold',
-          fontSize: 20,
+          fontWeight: '700',
+          fontSize: 18,
         },
         tabBarStyle: {
           backgroundColor: tabColors.tabBarBg,
@@ -51,7 +56,13 @@ export default function TabLayout() {
           borderTopColor: tabColors.tabBarBorder,
           height: 58 + bottomPad,
           paddingBottom: bottomPad,
-          paddingTop: 8,
+          paddingTop: 6,
+          elevation: 0,
+          shadowOpacity: 0,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
         },
         tabBarActiveTintColor: primaryColor,
         tabBarInactiveTintColor: tabColors.inactiveText,
@@ -62,7 +73,7 @@ export default function TabLayout() {
         options={{
           title: 'Home',
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="view-dashboard" size={size} color={color} />
+            <MaterialCommunityIcons name="view-dashboard-outline" size={size} color={color} />
           ),
           headerTitle: 'Dashboard',
         }}
@@ -70,7 +81,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="transactions"
         options={{
-          title: 'Transactions',
+          title: 'Activity',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="swap-vertical" size={size} color={color} />
           ),
@@ -82,7 +93,7 @@ export default function TabLayout() {
         options={{
           title: 'Surety',
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="shield-account" size={size} color={color} />
+            <MaterialCommunityIcons name="shield-account-outline" size={size} color={color} />
           ),
           headerTitle: 'Surety Requests',
         }}
@@ -92,7 +103,7 @@ export default function TabLayout() {
         options={{
           title: 'Loans',
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="hand-coin" size={size} color={color} />
+            <MaterialCommunityIcons name="hand-coin-outline" size={size} color={color} />
           ),
           headerTitle: 'My Loans',
         }}
@@ -102,7 +113,7 @@ export default function TabLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="account" size={size} color={color} />
+            <MaterialCommunityIcons name="account-outline" size={size} color={color} />
           ),
           headerTitle: 'Profile',
         }}
