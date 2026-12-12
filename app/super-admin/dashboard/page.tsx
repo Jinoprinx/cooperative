@@ -1,142 +1,263 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import axios from 'axios';
-import { 
-  FaGlobe, 
-  FaUsers, 
-  FaExchangeAlt, 
-  FaArrowUp, 
-  FaExternalLinkAlt,
-  FaShieldAlt,
-  FaCheckCircle
-} from 'react-icons/fa';
-import { toast } from 'react-hot-toast';
+import toast from 'react-hot-toast';
+import { motion, useReducedMotion } from 'framer-motion';
+import {
+    FiGlobe,
+    FiUsers,
+    FiRepeat,
+    FiShield,
+    FiCheckCircle,
+    FiArrowRight,
+    FiKey,
+} from 'react-icons/fi';
+
+interface RecentTenant {
+    _id: string;
+    name: string;
+    subdomain: string;
+    status?: string;
+}
+
+interface PlatformStats {
+    totalTenants: number;
+    totalUsers: number;
+    totalTransactions: number;
+    recentTenants: RecentTenant[];
+}
 
 export default function SuperAdminDashboard() {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+    const [stats, setStats] = useState<PlatformStats | null>(null);
+    const [loading, setLoading] = useState(true);
+    const shouldReduceMotion = useReducedMotion();
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const token = localStorage.getItem('token');
-        const response = await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/super-admin/stats`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setStats(response.data);
-      } catch (error) {
-        console.error('Error fetching global stats:', error);
-        toast.error('Failed to load platform statistics');
-      } finally {
-        setLoading(false);
-      }
-    };
+    useEffect(() => {
+        const fetchStats = async () => {
+            try {
+                const token = localStorage.getItem('token');
+                const response = await axios.get(
+                    `${process.env.NEXT_PUBLIC_API_URL}/super-admin/stats`,
+                    { headers: { Authorization: `Bearer ${token}` } }
+                );
+                setStats(response.data);
+            } catch (error) {
+                console.error('Error fetching super admin stats:', error);
+                toast.error('Failed to load platform statistics');
+            } finally {
+                setLoading(false);
+            }
+        };
 
-    fetchStats();
-  }, []);
+        fetchStats();
+    }, []);
 
-  if (loading) {
+    const kpiCards = [
+        {
+            label: 'Total Cooperatives',
+            value: stats?.totalTenants ?? 0,
+            subtitle: 'Registered tenant workspaces',
+            icon: FiGlobe,
+            accent: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+        },
+        {
+            label: 'Total Members',
+            value: stats?.totalUsers ?? 0,
+            subtitle: 'Accounts across all cooperatives',
+            icon: FiUsers,
+            accent: 'text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20',
+        },
+        {
+            label: 'Total Transactions',
+            value: stats?.totalTransactions ?? 0,
+            subtitle: 'Platform-wide ledger entries',
+            icon: FiRepeat,
+            accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+        },
+    ];
+
+    const fadeProps = (delay = 0) =>
+        shouldReduceMotion
+            ? {}
+            : {
+                  initial: { opacity: 0, y: 10 },
+                  animate: { opacity: 1, y: 0 },
+                  transition: { type: 'spring' as const, bounce: 0, duration: 0.3, delay },
+              };
+
     return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.5em]">Synchronizing Global Data...</p>
-        </div>
-      </div>
-    );
-  }
-
-  const statCards = [
-    { name: 'Total Cooperatives', value: stats?.totalTenants || 0, icon: FaGlobe, color: 'text-amber-500', bg: 'bg-amber-500/10' },
-    { name: 'Global Members', value: stats?.totalUsers || 0, icon: FaUsers, color: 'text-blue-500', bg: 'bg-blue-500/10' },
-    { name: 'Total Transactions', value: stats?.totalTransactions || 0, icon: FaExchangeAlt, color: 'text-emerald-500', bg: 'bg-emerald-500/10' },
-  ];
-
-  return (
-    <div className="space-y-12 pb-20">
-      {/* Platform Health Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {statCards.map((card, idx) => (
-          <div key={idx} className="bg-[#0a0a0a] border border-white/5 rounded-[2.5rem] p-10 relative overflow-hidden group hover:border-amber-500/30 transition-all duration-500">
-             <div className={`absolute top-0 right-0 w-32 h-32 ${card.bg} rounded-full blur-[80px] opacity-20 group-hover:opacity-40 transition-opacity`} />
-             
-             <div className="flex items-center gap-6 relative">
-                <div className={`w-16 h-16 ${card.bg} rounded-2xl flex items-center justify-center border border-white/5 transition-transform duration-500 group-hover:scale-110`}>
-                   <card.icon className={`text-2xl ${card.color}`} />
-                </div>
-                <div>
-                   <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-1">{card.name}</p>
-                   <h3 className="text-4xl font-black tracking-tighter">{card.value.toLocaleString()}</h3>
-                </div>
-             </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Global Action Feed & Recent Tenants */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-        {/* Recent Tenants */}
-        <div className="bg-[#0a0a0a] border border-white/5 rounded-[3rem] p-10">
-          <div className="flex justify-between items-center mb-10">
-            <div>
-              <h2 className="text-2xl font-black tracking-tight">Recent <span className="text-amber-500">Tenants</span></h2>
-              <p className="text-xs text-white/30 font-medium">Newest cooperatives joining the platform</p>
-            </div>
-            <button className="bg-amber-500/10 text-amber-500 border border-amber-500/20 px-6 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-500 hover:text-black transition-all">
-              View All
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            {stats?.recentTenants?.map((tenant: any) => (
-              <div key={tenant._id} className="flex items-center justify-between p-6 rounded-[2rem] bg-white/[0.02] border border-white/5 hover:border-amber-500/20 transition-all group">
-                <div className="flex items-center gap-4">
-                   <div className="w-12 h-12 bg-amber-500/10 rounded-xl flex items-center justify-center text-amber-500 font-black">
-                      {tenant.name[0]}
-                   </div>
-                   <div>
-                      <p className="font-bold text-sm">{tenant.name}</p>
-                      <p className="text-[10px] font-black text-amber-500/60 uppercase tracking-widest">{tenant.subdomain}.cooperatives.io</p>
-                   </div>
-                </div>
-                <div className="text-right">
-                   <span className="inline-block px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">Active</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* System Logs / Platform Management */}
         <div className="space-y-8">
-           <div className="bg-gradient-to-br from-amber-500/20 to-transparent border border-amber-500/20 rounded-[3rem] p-10 relative overflow-hidden">
-              <FaShieldAlt className="absolute -right-8 -bottom-8 text-[12rem] text-amber-500/5 rotate-12" />
-              <h3 className="text-xl font-black mb-4 relative">Account Recovery <span className="text-amber-500">Protocol</span></h3>
-              <p className="text-sm text-white/50 mb-8 leading-relaxed relative">
-                Securely locate any member across all cooperatives to perform mandatory password resets or email updates.
-              </p>
-              <button 
-                onClick={() => window.location.href = '/super-admin/recovery'}
-                className="bg-amber-500 text-black px-10 py-4 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] relative hover:scale-105 transition-transform"
-              >
-                Access Recovery Tools
-              </button>
-           </div>
+            {/* Page Header */}
+            <motion.div {...fadeProps(0)} className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-primary-text">
+                        Platform Overview
+                    </h1>
+                    <p className="text-sm text-secondary-text mt-1">
+                        Monitor cooperative tenants, membership scale, and global operations.
+                    </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                    <Link
+                        href="/super-admin/tenants"
+                        className="px-4 py-2 rounded-xl text-xs font-semibold surface-card hover:bg-surface-lighter text-primary-text transition-colors btn-tactile"
+                    >
+                        Manage Tenants
+                    </Link>
+                    <Link
+                        href="/super-admin/override-codes"
+                        className="px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors btn-tactile inline-flex items-center gap-1.5"
+                    >
+                        <FiKey className="w-3.5 h-3.5" />
+                        Override Codes
+                    </Link>
+                </div>
+            </motion.div>
 
-           <div className="bg-[#0a0a0a] border border-white/5 rounded-[3rem] p-10">
-              <h3 className="text-xl font-black mb-6">Security Check</h3>
-              <div className="space-y-4">
-                 <div className="flex items-center gap-4 text-emerald-500 text-xs font-bold bg-emerald-500/5 p-4 rounded-2xl border border-emerald-500/10">
-                    <FaCheckCircle /> All nodes operational
-                 </div>
-                 <div className="flex items-center gap-4 text-amber-500 text-xs font-bold bg-amber-500/5 p-4 rounded-2xl border border-amber-500/10">
-                    <FaShieldAlt /> SSL Certificate Active
-                 </div>
-              </div>
-           </div>
+            {/* KPI Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                {kpiCards.map((card, index) => {
+                    const Icon = card.icon;
+                    return (
+                        <motion.div
+                            key={card.label}
+                            {...fadeProps(0.04 * (index + 1))}
+                            className="surface-card p-6 flex flex-col justify-between gap-5"
+                        >
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-medium text-secondary-text">
+                                    {card.label}
+                                </span>
+                                <div className={`w-9 h-9 rounded-xl border flex items-center justify-center ${card.accent}`}>
+                                    <Icon className="w-4 h-4" />
+                                </div>
+                            </div>
+                            <div>
+                                {loading ? (
+                                    <div className="h-9 w-24 rounded-lg bg-surface-lighter animate-pulse" />
+                                ) : (
+                                    <p className="text-3xl sm:text-4xl font-semibold tracking-tight text-primary-text tabular-nums">
+                                        {card.value.toLocaleString()}
+                                    </p>
+                                )}
+                                <p className="text-xs text-tertiary-text mt-1.5">{card.subtitle}</p>
+                            </div>
+                        </motion.div>
+                    );
+                })}
+            </div>
+
+            {/* Lower Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Recent Cooperatives */}
+                <motion.div {...fadeProps(0.16)} className="lg:col-span-7 surface-card p-6">
+                    <div className="flex items-center justify-between mb-5">
+                        <div>
+                            <h2 className="text-base font-semibold tracking-tight text-primary-text">
+                                Recent Cooperatives
+                            </h2>
+                            <p className="text-xs text-secondary-text mt-0.5">
+                                Newly provisioned cooperative organizations
+                            </p>
+                        </div>
+                        <Link
+                            href="/super-admin/tenants"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                        >
+                            View All
+                            <FiArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+
+                    {loading ? (
+                        <div className="space-y-3">
+                            {[1, 2, 3].map((item) => (
+                                <div key={item} className="h-16 rounded-xl bg-surface-lighter animate-pulse" />
+                            ))}
+                        </div>
+                    ) : stats?.recentTenants && stats.recentTenants.length > 0 ? (
+                        <div className="divide-y divide-[var(--hairline-border)] border border-[var(--hairline-border)] rounded-xl overflow-hidden bg-surface-lighter/40">
+                            {stats.recentTenants.map((tenant) => (
+                                <div
+                                    key={tenant._id}
+                                    className="px-4 py-3.5 flex items-center justify-between gap-4 hover:bg-surface-lighter transition-colors"
+                                >
+                                    <div className="flex items-center gap-3.5 min-w-0">
+                                        <div className="w-9 h-9 rounded-xl bg-amber-500/12 border border-amber-500/20 flex items-center justify-center text-amber-700 dark:text-amber-300 font-semibold text-xs uppercase shrink-0">
+                                            {tenant.name?.slice(0, 2) || 'CO'}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-medium text-primary-text truncate">
+                                                {tenant.name}
+                                            </p>
+                                            <p className="text-xs font-mono text-tertiary-text truncate">
+                                                {tenant.subdomain}.cooperatives.io
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                                        {tenant.status ? tenant.status : 'Active'}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="py-10 text-center border border-dashed border-[var(--hairline-border)] rounded-xl">
+                            <p className="text-sm text-secondary-text">No recent cooperatives found.</p>
+                        </div>
+                    )}
+                </motion.div>
+
+                {/* Recovery & System Status */}
+                <motion.div {...fadeProps(0.2)} className="lg:col-span-5 space-y-5">
+                    <div className="surface-card p-6 border-amber-500/25">
+                        <div className="w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400 mb-4">
+                            <FiShield className="w-5 h-5" />
+                        </div>
+                        <h2 className="text-base font-semibold tracking-tight text-primary-text">
+                            Account Recovery
+                        </h2>
+                        <p className="text-sm text-secondary-text mt-1.5 leading-relaxed">
+                            Search any member or administrator across cooperatives and issue an emergency password reset.
+                        </p>
+                        <Link
+                            href="/super-admin/recovery"
+                            className="mt-5 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors btn-tactile"
+                        >
+                            <span>Open Account Recovery</span>
+                            <FiArrowRight className="w-4 h-4" />
+                        </Link>
+                    </div>
+
+                    <div className="surface-card p-6">
+                        <h3 className="text-sm font-semibold text-primary-text mb-4">
+                            Security Check
+                        </h3>
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-surface-lighter/60 border border-[var(--hairline-border)]">
+                                <span className="text-xs font-medium text-secondary-text">
+                                    All services operational
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                    <FiCheckCircle className="w-3.5 h-3.5" />
+                                    Healthy
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-surface-lighter/60 border border-[var(--hairline-border)]">
+                                <span className="text-xs font-medium text-secondary-text">
+                                    SSL Certificate Active
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                    <FiCheckCircle className="w-3.5 h-3.5" />
+                                    Verified
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
+            </div>
         </div>
-      </div>
-    </div>
-  );
+    );
 }

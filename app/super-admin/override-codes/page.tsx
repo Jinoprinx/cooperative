@@ -1,413 +1,549 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
-import { 
-  FaKey, 
-  FaPlus, 
-  FaRegCopy, 
-  FaCheck, 
-  FaTrash, 
-  FaInfoCircle, 
-  FaCalendarAlt, 
-  FaGlobe, 
-  FaBan, 
-  FaExclamationTriangle,
-  FaArrowLeft
-} from 'react-icons/fa';
-import { toast } from 'react-hot-toast';
+import toast from 'react-hot-toast';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import {
+    FiKey,
+    FiPlus,
+    FiCopy,
+    FiCheck,
+    FiTrash2,
+    FiX,
+    FiClock,
+    FiGlobe,
+    FiShield,
+} from 'react-icons/fi';
 
-export default function OverrideCodesPage() {
-  const [codes, setCodes] = useState<any[]>([]);
-  const [tenants, setTenants] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  
-  // Generator states
-  const [showGenerateModal, setShowGenerateModal] = useState(false);
-  const [generating, setGenerating] = useState(false);
-  const [selectedTenantId, setSelectedTenantId] = useState('');
-  const [durationDays, setDurationDays] = useState(30);
-  const [reason, setReason] = useState('');
-  
-  // Copy state
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+interface TenantRef {
+    _id: string;
+    name: string;
+    subdomain?: string;
+}
 
-  const fetchData = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const headers = { Authorization: `Bearer ${token}` };
-      
-      const [codesRes, tenantsRes] = await Promise.all([
-        axios.get(`${process.env.NEXT_PUBLIC_API_URL}/super-admin/override-codes`, { headers }),
-        axios.get(`${process.env.NEXT_PUBLIC_API_URL}/super-admin/tenants`, { headers })
-      ]);
-      
-      setCodes(codesRes.data);
-      setTenants(tenantsRes.data);
-    } catch (error) {
-      console.error('Error fetching override data:', error);
-      toast.error('Failed to load override codes or tenants list');
-    } finally {
-      setLoading(false);
-    }
-  };
+interface CreatorRef {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+}
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+interface OverrideCodeItem {
+    _id: string;
+    code: string;
+    status: 'active' | 'used' | 'revoked';
+    durationDays: number;
+    reason?: string;
+    createdAt: string;
+    usedAt?: string;
+    tenantId?: TenantRef | null;
+    usedByTenant?: TenantRef | null;
+    createdBy?: CreatorRef | null;
+}
 
-  const handleCopy = (codeText: string) => {
-    navigator.clipboard.writeText(codeText);
-    setCopiedCode(codeText);
-    toast.success('Code copied to clipboard');
-    setTimeout(() => setCopiedCode(null), 2000);
-  };
+export default function SuperAdminOverrideCodesPage() {
+    const [codes, setCodes] = useState<OverrideCodeItem[]>([]);
+    const [tenants, setTenants] = useState<TenantRef[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [copiedCode, setCopiedCode] = useState<string | null>(null);
+    const shouldReduceMotion = useReducedMotion();
 
-  const handleGenerateCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setGenerating(true);
+    // Generate Modal State
+    const [showModal, setShowModal] = useState(false);
+    const [selectedTenantId, setSelectedTenantId] = useState('');
+    const [durationDays, setDurationDays] = useState(30);
+    const [reason, setReason] = useState('');
+    const [generating, setGenerating] = useState(false);
 
-    try {
-      const token = localStorage.getItem('token');
-      const response = await axios.post(
-        `${process.env.NEXT_PUBLIC_API_URL}/super-admin/override-codes`,
-        {
-          tenantId: selectedTenantId || undefined,
-          durationDays,
-          reason
-        },
-        {
-          headers: { Authorization: `Bearer ${token}` }
+    const fetchData = useCallback(async () => {
+        try {
+            const token = localStorage.getItem('token');
+            const headers = { Authorization: `Bearer ${token}` };
+
+            const [codesRes, tenantsRes] = await Promise.all([
+                axios.get(`${process.env.NEXT_PUBLIC_API_URL}/super-admin/override-codes`, { headers }),
+                axios.get(`${process.env.NEXT_PUBLIC_API_URL}/super-admin/tenants`, { headers }),
+            ]);
+
+            setCodes(codesRes.data);
+            setTenants(tenantsRes.data);
+        } catch (error) {
+            console.error('Error fetching override codes:', error);
+            toast.error('Failed to load override codes');
+        } finally {
+            setLoading(false);
         }
-      );
+    }, []);
 
-      toast.success('Override code successfully generated');
-      setShowGenerateModal(false);
-      
-      // Reset form
-      setSelectedTenantId('');
-      setDurationDays(30);
-      setReason('');
-      
-      // Refresh list
-      fetchData();
-    } catch (error: any) {
-      console.error('Error generating code:', error);
-      const msg = error.response?.data?.message || 'Failed to generate override code';
-      toast.error(msg);
-    } finally {
-      setGenerating(false);
-    }
-  };
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
 
-  const handleRevokeCode = async (codeId: string, codeString: string) => {
-    if (!window.confirm(`Are you sure you want to revoke the code "${codeString}"? It will no longer be usable.`)) {
-      return;
-    }
+    const handleGenerate = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setGenerating(true);
 
-    try {
-      const token = localStorage.getItem('token');
-      await axios.post(
-        `${process.env.NEXT_PUBLIC_API_URL}/super-admin/override-codes/${codeId}/revoke`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${token}` }
+        try {
+            const token = localStorage.getItem('token');
+            await axios.post(
+                `${process.env.NEXT_PUBLIC_API_URL}/super-admin/override-codes`,
+                {
+                    tenantId: selectedTenantId || undefined,
+                    durationDays,
+                    reason,
+                },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+
+            toast.success('Override code generated');
+            setShowModal(false);
+            setSelectedTenantId('');
+            setDurationDays(30);
+            setReason('');
+            fetchData();
+        } catch (error: unknown) {
+            const err = error as { response?: { data?: { message?: string } } };
+            toast.error(err.response?.data?.message || 'Failed to generate code');
+        } finally {
+            setGenerating(false);
         }
-      );
+    };
 
-      toast.success('Override code successfully revoked');
-      fetchData();
-    } catch (error: any) {
-      console.error('Error revoking code:', error);
-      const msg = error.response?.data?.message || 'Failed to revoke override code';
-      toast.error(msg);
-    }
-  };
+    const handleRevoke = async (codeId: string, codeString: string) => {
+        if (
+            !window.confirm(
+                `Are you sure you want to revoke the code "${codeString}"? It will no longer be usable.`
+            )
+        ) {
+            return;
+        }
 
-  if (loading) {
+        try {
+            const token = localStorage.getItem('token');
+            await axios.post(
+                `${process.env.NEXT_PUBLIC_API_URL}/super-admin/override-codes/${codeId}/revoke`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            toast.success('Code revoked');
+            fetchData();
+        } catch (error) {
+            console.error('Error revoking code:', error);
+            toast.error('Failed to revoke code');
+        }
+    };
+
+    const handleCopy = (codeText: string) => {
+        navigator.clipboard.writeText(codeText);
+        setCopiedCode(codeText);
+        toast.success('Code copied to clipboard');
+        setTimeout(() => setCopiedCode(null), 2000);
+    };
+
+    const activeCount = codes.filter((c) => c.status === 'active').length;
+    const usedCount = codes.filter((c) => c.status === 'used').length;
+
+    const modalTransition = shouldReduceMotion
+        ? { duration: 0 }
+        : { type: 'spring' as const, bounce: 0, duration: 0.25 };
+
     return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <div className="text-center animate-pulse">
-          <div className="w-12 h-12 border-4 border-amber-500/20 border-t-amber-500 rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-[10px] font-black text-white/40 uppercase tracking-[0.5em]">Synchronizing Secure Nodes...</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-12 pb-20">
-      {/* Header Panel */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-        <div className="max-w-2xl">
-          <h2 className="text-3xl font-black tracking-tight mb-4">
-            Subscription <span className="text-amber-500">Override Codes</span>
-          </h2>
-          <p className="text-white/40 text-sm font-medium leading-relaxed">
-            Generate and manage one-time bypass keys that override subscription payment checks. 
-            Active codes can be redeemed to instantly restore cooperative access for a specific duration.
-          </p>
-        </div>
-        <button
-          onClick={() => setShowGenerateModal(true)}
-          className="bg-amber-500 text-black px-8 py-5 rounded-[2rem] text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all flex items-center gap-3 shadow-[0_0_30px_rgba(245,158,11,0.2)]"
-        >
-          <FaPlus /> Generate Code
-        </button>
-      </div>
-
-      {/* Main Grid: Statistics & History */}
-      <div className="space-y-8">
-        <div className="bg-[#0a0a0a] border border-white/5 rounded-[3rem] p-10 overflow-hidden">
-          <div className="mb-8">
-            <h3 className="text-xl font-black tracking-tight">Active Override Log</h3>
-            <p className="text-[10px] text-white/30 font-black uppercase tracking-widest mt-1">Audit Trail & Credentials Registry</p>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-white/5 text-[9px] font-black uppercase tracking-widest text-white/30">
-                  <th className="pb-6 pl-4">Override Key</th>
-                  <th className="pb-6">Target Eligibility</th>
-                  <th className="pb-6">Duration</th>
-                  <th className="pb-6">Created By</th>
-                  <th className="pb-6">Status</th>
-                  <th className="pb-6">Redemption Audit</th>
-                  <th className="pb-6 text-right pr-4">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/[0.02]">
-                {codes.map((item) => {
-                  const isActive = item.status === 'active';
-                  const isUsed = item.status === 'used';
-                  const isRevoked = item.status === 'revoked';
-
-                  return (
-                    <tr key={item._id} className="text-sm hover:bg-white/[0.01] transition-all">
-                      {/* Code */}
-                      <td className="py-6 pl-4 font-mono font-black text-white">
-                        <div className="flex items-center gap-3">
-                          <span className={`${isActive ? 'text-amber-400 font-extrabold drop-shadow-[0_0_6px_rgba(245,158,11,0.2)]' : 'text-white/40 line-through'}`}>
-                            {item.code}
-                          </span>
-                          {isActive && (
-                            <button
-                              onClick={() => handleCopy(item.code)}
-                              className="text-white/20 hover:text-amber-500 transition-colors p-1"
-                              title="Copy code"
-                            >
-                              {copiedCode === item.code ? <FaCheck className="text-emerald-500 text-xs" /> : <FaRegCopy className="text-xs" />}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Target */}
-                      <td className="py-6">
-                        {item.tenantId ? (
-                          <div>
-                            <p className="font-bold text-white/80">{item.tenantId.name}</p>
-                            <p className="text-[9px] text-amber-500/60 font-black uppercase tracking-widest">{item.tenantId.subdomain}.cooperatives.io</p>
-                          </div>
-                        ) : (
-                          <div className="flex items-center gap-2 text-white/40">
-                            <FaGlobe className="text-xs" />
-                            <span className="text-xs font-semibold">Global / Any Tenant</span>
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Duration */}
-                      <td className="py-6 font-bold text-white/70">
-                        {item.durationDays} days
-                      </td>
-
-                      {/* Created By */}
-                      <td className="py-6 text-xs text-white/50 font-medium">
-                        {item.createdBy ? `${item.createdBy.firstName} ${item.createdBy.lastName}` : 'System'}
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-6">
-                        <span className={`inline-flex px-3 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest ${
-                          isActive 
-                            ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 shadow-[0_0_15px_rgba(16,185,129,0.05)]' 
-                            : isUsed 
-                            ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' 
-                            : 'bg-red-500/10 text-red-500 border border-red-500/20'
-                        }`}>
-                          {item.status}
-                        </span>
-                      </td>
-
-                      {/* Redemption audit */}
-                      <td className="py-6 text-xs">
-                        {isUsed ? (
-                          <div>
-                            <p className="font-bold text-amber-500/80">Redeemed by {item.usedByTenant?.name || 'Tenant'}</p>
-                            <p className="text-[10px] text-white/30 font-medium">On {new Date(item.usedAt).toLocaleDateString('en-GB')} at {new Date(item.usedAt).toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit'})}</p>
-                          </div>
-                        ) : isRevoked ? (
-                          <span className="text-white/20 italic">Revoked / Invalidated</span>
-                        ) : (
-                          <span className="text-white/30 flex items-center gap-1.5">
-                            <FaInfoCircle className="text-[10px]" /> Awaiting redemption
-                          </span>
-                        )}
-                        {item.reason && (
-                          <p className="text-[10px] text-white/40 mt-1 max-w-[200px] truncate" title={item.reason}>
-                            Note: {item.reason}
-                          </p>
-                        )}
-                      </td>
-
-                      {/* Action */}
-                      <td className="py-6 text-right pr-4">
-                        {isActive && (
-                          <button
-                            onClick={() => handleRevokeCode(item._id, item.code)}
-                            className="bg-red-500/10 border border-red-500/20 hover:bg-red-500 hover:text-white text-red-500 transition-all p-3 rounded-xl text-xs"
-                            title="Revoke code"
-                          >
-                            <FaBan />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-
-                {codes.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="text-center py-20 text-white/25 font-black uppercase tracking-widest text-xs">
-                      No override codes registered. Generate one above.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================ */}
-      {/* GENERATE CODE MODAL                         */}
-      {/* ============================================ */}
-      {showGenerateModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/90 backdrop-blur-3xl" onClick={() => setShowGenerateModal(false)} />
-          <div className="relative bg-[#0a0a0a] border border-amber-500/20 rounded-[3rem] p-10 w-full max-w-lg shadow-2xl shadow-amber-500/5">
-            
-            {/* Glow */}
-            <div className="absolute top-0 right-0 w-40 h-40 bg-amber-500/5 rounded-full blur-[60px] pointer-events-none" />
-
-            {/* Icon */}
-            <div className="flex items-center gap-4 mb-8">
-              <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center flex-shrink-0 shadow-[0_0_30px_rgba(245,158,11,0.15)]">
-                <FaKey className="text-amber-500 text-2xl" />
-              </div>
-              <div>
-                <p className="text-[9px] font-black text-amber-500 uppercase tracking-[0.4em] mb-1">Security Credentials</p>
-                <h3 className="text-xl font-black text-white tracking-tight">Generate Override Key</h3>
-              </div>
-            </div>
-
-            {/* Warning Info */}
-            <div className="flex items-start gap-3 bg-amber-500/5 border border-amber-500/15 rounded-2xl p-4 mb-6">
-              <FaExclamationTriangle className="text-amber-500 flex-shrink-0 mt-0.5" />
-              <p className="text-amber-500/80 text-xs font-medium leading-relaxed">
-                Override codes bypass the billing scheduler payment checkpoints. They are intended for emergency, trial, or custom contract activations. Every generation and redemption is cryptographically traced.
-              </p>
-            </div>
-
-            <form onSubmit={handleGenerateCode} className="space-y-6">
-              {/* Target Tenant (Optional) */}
-              <div>
-                <label className="text-[9px] font-black text-white/40 uppercase tracking-[0.3em] block mb-2">
-                  Target Cooperative (Optional)
-                </label>
-                <select
-                  value={selectedTenantId}
-                  onChange={(e) => setSelectedTenantId(e.target.value)}
-                  className="w-full bg-black border border-white/10 rounded-2xl py-4 px-6 text-white font-bold outline-none focus:border-amber-500/50 transition-all text-sm appearance-none cursor-pointer"
-                >
-                  <option value="">Global / Redeemable by Any Tenant</option>
-                  {tenants.map((t) => (
-                    <option key={t._id} value={t._id}>
-                      {t.name} ({t.subdomain}.cooperatives.io)
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-white/20 mt-1.5 ml-1">If unspecified, this code can be used to override the subscription of any cooperative.</p>
-              </div>
-
-              {/* Duration & Reason grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Duration */}
+        <div className="space-y-6">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <label className="text-[9px] font-black text-white/40 uppercase tracking-[0.3em] block mb-2">
-                    Extension Duration *
-                  </label>
-                  <select
-                    value={durationDays}
-                    onChange={(e) => setDurationDays(Number(e.target.value))}
-                    required
-                    className="w-full bg-black border border-white/10 rounded-2xl py-4 px-6 text-white font-bold outline-none focus:border-amber-500/50 transition-all text-sm appearance-none cursor-pointer"
-                  >
-                    <option value={7}>7 Days (Trial/Buffer)</option>
-                    <option value={30}>30 Days (1 Month)</option>
-                    <option value={90}>90 Days (3 Months)</option>
-                    <option value={180}>180 Days (6 Months)</option>
-                    <option value={360}>360 Days (1 Year)</option>
-                  </select>
+                    <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-primary-text">
+                        Override Codes
+                    </h1>
+                    <p className="text-sm text-secondary-text mt-1">
+                        Create, assign, and revoke single-use billing grace override keys for cooperatives.
+                    </p>
                 </div>
 
-                {/* Info summary */}
-                <div className="bg-white/[0.02] border border-white/5 rounded-2xl p-4 flex flex-col justify-center">
-                  <p className="text-[9px] font-black text-white/30 uppercase tracking-widest mb-0.5">Calculated Scope</p>
-                  <p className="text-white font-black text-sm">{durationDays} Days Free Access</p>
-                  <p className="text-[10px] text-amber-500 font-bold uppercase tracking-wide mt-0.5">Bypasses Paystack</p>
+                <button
+                    type="button"
+                    onClick={() => setShowModal(true)}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors btn-tactile shrink-0"
+                >
+                    <FiPlus className="w-4 h-4" />
+                    Generate Override Key
+                </button>
+            </div>
+
+            {/* Summary Strip */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="surface-card p-5 flex items-center justify-between">
+                    <div>
+                        <p className="text-xs font-medium text-secondary-text">Active Keys</p>
+                        <p className="text-2xl font-semibold text-primary-text tabular-nums mt-1">
+                            {activeCount}
+                        </p>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+                        <FiKey className="w-4 h-4" />
+                    </div>
                 </div>
-              </div>
+                <div className="surface-card p-5 flex items-center justify-between">
+                    <div>
+                        <p className="text-xs font-medium text-secondary-text">Redeemed Keys</p>
+                        <p className="text-2xl font-semibold text-primary-text tabular-nums mt-1">
+                            {usedCount}
+                        </p>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                        <FiClock className="w-4 h-4" />
+                    </div>
+                </div>
+                <div className="surface-card p-5 flex items-center justify-between">
+                    <div>
+                        <p className="text-xs font-medium text-secondary-text">Total Issued</p>
+                        <p className="text-2xl font-semibold text-primary-text tabular-nums mt-1">
+                            {codes.length}
+                        </p>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                        <FiShield className="w-4 h-4" />
+                    </div>
+                </div>
+            </div>
 
-              {/* Reason / Notes */}
-              <div>
-                <label className="text-[9px] font-black text-white/40 uppercase tracking-[0.3em] block mb-2">
-                  Override Purpose / Notes
-                </label>
-                <textarea
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="e.g. Approved bank transfer, VIP contract, or trial extension request..."
-                  rows={3}
-                  className="w-full bg-black border border-white/10 rounded-2xl py-4 px-6 text-white font-medium outline-none focus:border-amber-500/50 transition-all text-sm resize-none"
-                />
-              </div>
+            {/* Codes Log Table */}
+            <div className="surface-card overflow-hidden">
+                <div className="px-5 py-4 border-b border-[var(--hairline-border)] flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-primary-text">Override Key Ledger</h2>
+                    <span className="text-xs text-tertiary-text tabular-nums">
+                        {codes.length} {codes.length === 1 ? 'record' : 'records'}
+                    </span>
+                </div>
 
-              {/* Action buttons */}
-              <div className="flex gap-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowGenerateModal(false)}
-                  disabled={generating}
-                  className="flex-1 bg-white/5 border border-white/10 text-white/60 font-black text-[10px] uppercase tracking-[0.2em] py-4 rounded-2xl hover:bg-white/10 transition-all disabled:opacity-40"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={generating}
-                  className="flex-[2] bg-amber-500 text-black font-black text-[10px] uppercase tracking-[0.2em] py-4 rounded-2xl hover:bg-amber-400 transition-all flex items-center justify-center gap-3 disabled:opacity-40 disabled:cursor-not-allowed shadow-[0_0_20px_rgba(245,158,11,0.3)]"
-                >
-                  <FaKey className={generating ? 'animate-spin' : ''} />
-                  {generating ? 'Compiling Security Key...' : 'Confirm & Generate'}
-                </button>
-              </div>
-            </form>
-          </div>
+                {/* Desktop Table */}
+                <div className="hidden lg:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="border-b border-[var(--hairline-border)] bg-surface-lighter/60 text-[11px] font-semibold uppercase tracking-wider text-tertiary-text">
+                                <th className="py-3.5 px-5">Code</th>
+                                <th className="py-3.5 px-5">Target Cooperative</th>
+                                <th className="py-3.5 px-5">Grace Duration</th>
+                                <th className="py-3.5 px-5">Issued By</th>
+                                <th className="py-3.5 px-5">Status</th>
+                                <th className="py-3.5 px-5">Notes / Redemption</th>
+                                <th className="py-3.5 px-5 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--hairline-border)]">
+                            {loading ? (
+                                <tr>
+                                    <td colSpan={7} className="py-12 text-center text-sm text-secondary-text">
+                                        Loading override codes...
+                                    </td>
+                                </tr>
+                            ) : codes.length === 0 ? (
+                                <tr>
+                                    <td colSpan={7} className="py-12 text-center text-sm text-secondary-text">
+                                        No override codes generated yet.
+                                    </td>
+                                </tr>
+                            ) : (
+                                codes.map((c) => (
+                                    <tr key={c._id} className="hover:bg-surface-lighter/50 transition-colors">
+                                        <td className="py-4 px-5">
+                                            <div className="flex items-center gap-2">
+                                                <code className="px-2.5 py-1 rounded-lg bg-surface-lighter border border-[var(--hairline-border)] font-mono text-xs font-semibold text-amber-700 dark:text-amber-300 tracking-wider">
+                                                    {c.code}
+                                                </code>
+                                                {c.status === 'active' && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCopy(c.code)}
+                                                        className="p-1.5 rounded-lg text-tertiary-text hover:text-primary-text hover:bg-surface-lighter transition-colors"
+                                                        title="Copy code"
+                                                        aria-label={`Copy ${c.code}`}
+                                                    >
+                                                        {copiedCode === c.code ? (
+                                                            <FiCheck className="w-3.5 h-3.5 text-emerald-500" />
+                                                        ) : (
+                                                            <FiCopy className="w-3.5 h-3.5" />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="py-4 px-5">
+                                            {c.tenantId ? (
+                                                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-text">
+                                                    <FiGlobe className="w-3.5 h-3.5 text-tertiary-text" />
+                                                    {c.tenantId.name}
+                                                </span>
+                                            ) : (
+                                                <span className="text-xs font-medium text-tertiary-text">
+                                                    Universal (Any Cooperative)
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="py-4 px-5 text-xs font-medium text-primary-text tabular-nums">
+                                            {c.durationDays} Days
+                                        </td>
+                                        <td className="py-4 px-5 text-xs text-secondary-text">
+                                            {c.createdBy
+                                                ? `${c.createdBy.firstName || ''} ${c.createdBy.lastName || ''}`.trim() ||
+                                                  c.createdBy.email
+                                                : 'Super Admin'}
+                                        </td>
+                                        <td className="py-4 px-5">
+                                            <span
+                                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium border capitalize ${
+                                                    c.status === 'active'
+                                                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
+                                                        : c.status === 'used'
+                                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                                                        : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+                                                }`}
+                                            >
+                                                {c.status}
+                                            </span>
+                                        </td>
+                                        <td className="py-4 px-5 text-xs text-secondary-text max-w-xs">
+                                            {c.status === 'used' && c.usedByTenant ? (
+                                                <div>
+                                                    <p className="font-medium text-primary-text truncate">
+                                                        Used by {c.usedByTenant.name}
+                                                    </p>
+                                                    {c.usedAt && (
+                                                        <p className="text-[11px] text-tertiary-text tabular-nums">
+                                                            {new Date(c.usedAt).toLocaleDateString()}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ) : c.reason ? (
+                                                <span className="truncate block">{c.reason}</span>
+                                            ) : (
+                                                <span className="text-tertiary-text">—</span>
+                                            )}
+                                        </td>
+                                        <td className="py-4 px-5 text-right">
+                                            {c.status === 'active' ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRevoke(c._id, c.code)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/10 hover:bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/20 transition-colors btn-tactile"
+                                                >
+                                                    <FiTrash2 className="w-3.5 h-3.5" />
+                                                    Revoke
+                                                </button>
+                                            ) : (
+                                                <span className="text-xs text-tertiary-text">—</span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Mobile & Tablet List */}
+                <div className="lg:hidden divide-y divide-[var(--hairline-border)]">
+                    {loading ? (
+                        <div className="p-8 text-center text-sm text-secondary-text">
+                            Loading override codes...
+                        </div>
+                    ) : codes.length === 0 ? (
+                        <div className="p-8 text-center text-sm text-secondary-text">
+                            No override codes generated yet.
+                        </div>
+                    ) : (
+                        codes.map((c) => (
+                            <div key={c._id} className="p-4 sm:p-5 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                        <code className="px-2.5 py-1 rounded-lg bg-surface-lighter border border-[var(--hairline-border)] font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
+                                            {c.code}
+                                        </code>
+                                        {c.status === 'active' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCopy(c.code)}
+                                                className="p-1.5 rounded-lg text-tertiary-text hover:text-primary-text bg-surface-lighter"
+                                                aria-label={`Copy ${c.code}`}
+                                            >
+                                                {copiedCode === c.code ? (
+                                                    <FiCheck className="w-3.5 h-3.5 text-emerald-500" />
+                                                ) : (
+                                                    <FiCopy className="w-3.5 h-3.5" />
+                                                )}
+                                            </button>
+                                        )}
+                                    </div>
+                                    <span
+                                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border capitalize ${
+                                            c.status === 'active'
+                                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
+                                                : c.status === 'used'
+                                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20'
+                                                : 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+                                        }`}
+                                    >
+                                        {c.status}
+                                    </span>
+                                </div>
+
+                                <div className="text-xs text-secondary-text space-y-1">
+                                    <p>
+                                        Target:{' '}
+                                        <strong className="text-primary-text">
+                                            {c.tenantId ? c.tenantId.name : 'Universal (Any Cooperative)'}
+                                        </strong>
+                                    </p>
+                                    <p className="tabular-nums">Duration: {c.durationDays} Days</p>
+                                    {c.reason && <p className="text-tertiary-text">{c.reason}</p>}
+                                </div>
+
+                                {c.status === 'active' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleRevoke(c._id, c.code)}
+                                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20"
+                                    >
+                                        <FiTrash2 className="w-3.5 h-3.5" />
+                                        Revoke Code
+                                    </button>
+                                )}
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+
+            {/* Generate Code Modal */}
+            <AnimatePresence>
+                {showModal && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+                            onClick={() => setShowModal(false)}
+                            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+                        />
+                        <motion.div
+                            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 8 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+                            transition={modalTransition}
+                            className="relative w-full max-w-md surface-card p-6 shadow-2xl z-10"
+                        >
+                            <div className="flex items-start justify-between gap-4 mb-5">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400">
+                                        <FiKey className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-base font-semibold text-primary-text">
+                                            Generate Override Key
+                                        </h3>
+                                        <p className="text-xs text-secondary-text">
+                                            Single-use billing grace key
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowModal(false)}
+                                    className="p-1.5 rounded-lg text-tertiary-text hover:text-primary-text hover:bg-surface-lighter transition-colors"
+                                    aria-label="Close modal"
+                                >
+                                    <FiX className="w-4 h-4" />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleGenerate} className="space-y-4">
+                                <div>
+                                    <label className="block text-xs font-medium text-secondary-text mb-1.5">
+                                        Target Cooperative (Optional)
+                                    </label>
+                                    <select
+                                        value={selectedTenantId}
+                                        onChange={(e) => setSelectedTenantId(e.target.value)}
+                                        className="input-apple w-full text-sm"
+                                    >
+                                        <option value="">Universal — Any Cooperative</option>
+                                        {tenants.map((t) => (
+                                            <option key={t._id} value={t._id}>
+                                                {t.name} ({t.subdomain})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-medium text-secondary-text mb-1.5">
+                                        Grace Period Duration
+                                    </label>
+                                    <select
+                                        value={durationDays}
+                                        onChange={(e) => setDurationDays(Number(e.target.value))}
+                                        className="input-apple w-full text-sm"
+                                    >
+                                        <option value={7}>7 Days (1 Week)</option>
+                                        <option value={30}>30 Days (1 Month)</option>
+                                        <option value={90}>90 Days (1 Quarter)</option>
+                                        <option value={180}>180 Days (6 Months)</option>
+                                        <option value={360}>360 Days (1 Year)</option>
+                                    </select>
+                                </div>
+
+                                <div className="p-3.5 rounded-xl bg-amber-500/8 border border-amber-500/20 text-xs text-secondary-text space-y-1">
+                                    <p className="font-semibold text-amber-700 dark:text-amber-300">
+                                        Key Scope Preview
+                                    </p>
+                                    <p>
+                                        Valid for{' '}
+                                        <strong className="text-primary-text">
+                                            {selectedTenantId
+                                                ? tenants.find((t) => t._id === selectedTenantId)?.name ||
+                                                  'selected cooperative'
+                                                : 'any cooperative'}
+                                        </strong>{' '}
+                                        for <strong className="text-primary-text">{durationDays} days</strong> upon
+                                        redemption.
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-medium text-secondary-text mb-1.5">
+                                        Reason / Reference Note
+                                    </label>
+                                    <textarea
+                                        rows={2}
+                                        value={reason}
+                                        onChange={(e) => setReason(e.target.value)}
+                                        placeholder="e.g., Manual wire payment verification or enterprise grace period"
+                                        className="input-apple w-full text-sm resize-none"
+                                    />
+                                </div>
+
+                                <div className="flex items-center gap-3 pt-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowModal(false)}
+                                        className="flex-1 py-2.5 rounded-xl text-sm font-medium bg-surface-lighter hover:bg-surface border border-[var(--hairline-border)] text-primary-text transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={generating}
+                                        className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 transition-colors btn-tactile"
+                                    >
+                                        {generating ? 'Generating...' : 'Generate Key'}
+                                    </button>
+                                </div>
+                            </form>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
         </div>
-      )}
-    </div>
-  );
+    );
 }
