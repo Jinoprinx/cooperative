@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/app/context/AuthContext';
+import { FiCheck, FiX, FiFileText, FiAlertCircle, FiCheckCircle } from 'react-icons/fi';
 
 interface Transaction {
   _id: string;
@@ -25,6 +27,7 @@ interface Transaction {
 
 export default function PendingPaymentsPage() {
   const { user, isMainAdmin } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +44,7 @@ export default function PendingPaymentsPage() {
           },
         });
         setTransactions(response.data);
-      } catch (err) {
+      } catch {
         setError('Failed to fetch pending payments.');
       } finally {
         setLoading(false);
@@ -59,15 +62,20 @@ export default function PendingPaymentsPage() {
       return;
     }
     if (approvingId) return;
+    setError(null);
     setApprovingId(transaction._id);
     try {
       const token = localStorage.getItem('token');
-      await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/transactions/approve/${transaction._id}`, {}, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      setTransactions(transactions.filter(t => t._id !== transaction._id));
+      await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/transactions/approve/${transaction._id}`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      setTransactions(prev => prev.filter(t => t._id !== transaction._id));
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to approve payment.');
     } finally {
@@ -81,15 +89,20 @@ export default function PendingPaymentsPage() {
       return;
     }
     if (rejectingId) return;
+    setError(null);
     setRejectingId(transaction._id);
     try {
       const token = localStorage.getItem('token');
-      await axios.post(`${process.env.NEXT_PUBLIC_API_URL}/transactions/reject/${transaction._id}`, {}, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      setTransactions(transactions.filter(t => t._id !== transaction._id));
+      await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/transactions/reject/${transaction._id}`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      setTransactions(prev => prev.filter(t => t._id !== transaction._id));
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to reject payment.');
     } finally {
@@ -99,122 +112,185 @@ export default function PendingPaymentsPage() {
 
   const handleViewReceipt = (transactionId: string) => {
     const token = localStorage.getItem('token');
-    window.open(`${process.env.NEXT_PUBLIC_API_URL}/transactions/${transactionId}/receipt?token=${token}`, '_blank');
+    window.open(
+      `${process.env.NEXT_PUBLIC_API_URL}/transactions/${transactionId}/receipt?token=${token}`,
+      '_blank'
+    );
   };
 
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
         <div className="text-center">
-          <div className="loader mb-4 h-8 w-8 rounded-full border-4 border-t-4 border-gray-202 border-t-primary animate-spin"></div>
-          <p className="text-tertiary-text">Verifying Protocols...</p>
+          <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-medium text-tertiary-text">Loading pending payments…</p>
         </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <p className="text-red-500 font-bold">{error}</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-10 pb-20 text-primary-text">
+    <div className="space-y-6 pb-20 text-primary-text">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
-          <span className="text-primary text-[10px] font-black uppercase tracking-[0.4em] mb-2 block">Verification Protocol</span>
-          <h1 className="text-4xl sm:text-5xl font-black tracking-tighter text-primary-text">
-            Pending <span className="text-tertiary-text">Inbound</span>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-primary-text">
+            Pending Payments
           </h1>
+          <p className="text-sm text-secondary-text mt-1">
+            Review uploaded receipts and approve or decline member deposits.
+          </p>
         </div>
+        <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-surface border border-[var(--hairline-border)] text-secondary-text tabular-nums">
+          {transactions.length} pending
+        </span>
       </div>
 
-      <div className="card-premium p-0 overflow-hidden relative">
-        <div className="overflow-x-auto min-h-[400px]">
+      <AnimatePresence>
+        {error && (
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+            className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-between gap-3 text-red-500"
+          >
+            <div className="flex items-center gap-2.5 text-xs font-medium">
+              <FiAlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label="Dismiss error"
+              className="p-1 rounded-lg hover:bg-red-500/10 transition-colors"
+            >
+              <FiX className="h-4 w-4" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="surface-card overflow-hidden">
+        <div className="overflow-x-auto min-h-[360px]">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-surface">
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Protocol Date</th>
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Account Holder</th>
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Description</th>
-                {isMainAdmin && <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Initiated By</th>}
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest text-right">Value (NGN)</th>
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest text-right">Actions</th>
+              <tr className="border-b border-[var(--hairline-border)] bg-surface-lighter/60 text-xs font-semibold text-secondary-text">
+                <th className="px-6 py-4">Date</th>
+                <th className="px-6 py-4">Member</th>
+                <th className="px-6 py-4">Description</th>
+                {isMainAdmin && <th className="px-6 py-4">Initiated By</th>}
+                <th className="px-6 py-4 text-right">Amount</th>
+                <th className="px-6 py-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              {transactions.map((transaction) => (
-                <tr key={transaction._id} className="group hover:bg-surface transition-colors">
-                  <td className="px-8 py-6 whitespace-nowrap">
-                     <span className="text-xs font-bold text-tertiary-text">{new Date(transaction.date).toLocaleDateString()}</span>
-                  </td>
-                  <td className="px-8 py-6">
-                     <div className="flex flex-col">
-                       <span className="text-sm font-bold text-primary-text group-hover:text-primary transition-colors">{transaction.user.firstName} {transaction.user.lastName}</span>
-                       <span className="text-[10px] font-medium text-tertiary-text truncate max-w-[200px]">{transaction.user.email}</span>
-                     </div>
-                  </td>
-                  <td className="px-8 py-6">
-                    <p className="text-xs font-medium text-secondary-text max-w-[150px] truncate">{transaction.description}</p>
-                    {transaction.isProxyPayment && (
-                      <span className="inline-block mt-1 text-[8px] font-black text-amber-500 uppercase tracking-widest bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">Proxy</span>
-                    )}
-                  </td>
-                  {isMainAdmin && (
-                    <td className="px-8 py-6">
-                      {transaction.initiatedBy ? (
-                        <span className="text-xs font-bold text-purple-400">{transaction.initiatedBy.firstName} {transaction.initiatedBy.lastName}</span>
-                      ) : (
-                        <span className="text-xs text-tertiary-text">—</span>
+            <tbody className="divide-y divide-[var(--hairline-border)] text-sm">
+              {transactions.map(transaction => {
+                const isBusy = approvingId === transaction._id || rejectingId === transaction._id;
+                return (
+                  <tr
+                    key={transaction._id}
+                    className="group hover:bg-surface-lighter/50 transition-colors"
+                  >
+                    <td className="px-6 py-4 whitespace-nowrap text-xs font-medium text-secondary-text tabular-nums">
+                      {new Date(transaction.date).toLocaleDateString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-primary-text">
+                          {transaction.user.firstName} {transaction.user.lastName}
+                        </span>
+                        <span className="text-xs text-tertiary-text truncate max-w-[220px]">
+                          {transaction.user.email}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <p className="text-xs text-secondary-text max-w-[200px] truncate">
+                        {transaction.description || '—'}
+                      </p>
+                      {transaction.isProxyPayment && (
+                        <span className="inline-block mt-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
+                          Proxy Payment
+                        </span>
                       )}
                     </td>
-                  )}
-                  <td className="px-8 py-6 text-right">
-                     <span className="text-lg font-black tracking-tighter text-emerald-500 shadow-glow-sm">
-                       {new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(transaction.amount)}
-                     </span>
-                  </td>
-                  <td className="px-8 py-6 text-right whitespace-nowrap">
-                    {transaction.isProxyPayment && !isMainAdmin ? (
-                      <span className="text-[9px] font-black text-amber-500 uppercase tracking-widest bg-amber-500/10 px-3 py-1.5 rounded-full border border-amber-500/20">Main Admin Only</span>
-                    ) : (
-                      <div className="flex justify-end gap-3 items-center">
-                         <button 
-                           onClick={() => handleViewReceipt(transaction._id)}
-                           className="text-[10px] font-black text-primary hover:text-white uppercase tracking-widest px-4 py-2 bg-primary/10 border border-primary/20 rounded-xl transition-all"
-                         >
-                           Doc
-                         </button>
-                         <div className="flex gap-2 p-1 bg-surface rounded-xl border border-border">
-                            <button 
-                              onClick={() => handleApprove(transaction)} 
-                              disabled={approvingId === transaction._id || rejectingId === transaction._id}
-                              className="w-9 h-9 flex items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white transition-all disabled:opacity-40"
-                            >
-                               <div className="w-2.5 h-2.5 border-b-2 border-r-2 border-current rotate-45 mb-1" />
-                            </button>
-                            <button 
-                              onClick={() => handleReject(transaction)} 
-                              disabled={approvingId === transaction._id || rejectingId === transaction._id}
-                              className="w-9 h-9 flex items-center justify-center rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all relative disabled:opacity-40"
-                            >
-                               <div className="w-3 h-0.5 bg-current rotate-45 absolute" />
-                               <div className="w-3 h-0.5 bg-current -rotate-45 absolute" />
-                            </button>
-                         </div>
-                      </div>
+                    {isMainAdmin && (
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        {transaction.initiatedBy ? (
+                          <span className="text-xs font-medium text-purple-600 dark:text-purple-400">
+                            {transaction.initiatedBy.firstName} {transaction.initiatedBy.lastName}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-tertiary-text">—</span>
+                        )}
+                      </td>
                     )}
-                  </td>
-                </tr>
-              ))}
+                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                      <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {new Intl.NumberFormat('en-NG', {
+                          style: 'currency',
+                          currency: 'NGN',
+                        }).format(transaction.amount)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-right whitespace-nowrap">
+                      {transaction.isProxyPayment && !isMainAdmin ? (
+                        <span className="inline-flex items-center text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
+                          Main Admin Only
+                        </span>
+                      ) : (
+                        <div className="flex justify-end gap-2 items-center">
+                          <button
+                            type="button"
+                            onClick={() => handleViewReceipt(transaction._id)}
+                            className="btn-tactile inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:bg-primary/15 px-3 py-1.5 bg-primary/10 border border-primary/20 rounded-lg transition-colors"
+                          >
+                            <FiFileText className="h-3.5 w-3.5" />
+                            Receipt
+                          </button>
+                          <div className="inline-flex gap-1 p-1 bg-surface-lighter rounded-xl border border-[var(--hairline-border)]">
+                            <button
+                              type="button"
+                              onClick={() => handleApprove(transaction)}
+                              disabled={isBusy}
+                              title="Approve payment"
+                              aria-label="Approve payment"
+                              className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white transition-colors disabled:opacity-40"
+                            >
+                              <FiCheck className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReject(transaction)}
+                              disabled={isBusy}
+                              title="Reject payment"
+                              aria-label="Reject payment"
+                              className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-colors disabled:opacity-40"
+                            >
+                              <FiX className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
               {transactions.length === 0 && (
                 <tr>
-                   <td colSpan={isMainAdmin ? 6 : 5} className="py-24 text-center bg-surface">
-                      <p className="text-tertiary-text text-[10px] font-black uppercase tracking-[0.4em] italic">No pending inbound protocols</p>
-                   </td>
+                  <td colSpan={isMainAdmin ? 6 : 5} className="py-20 text-center">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto mb-3">
+                      <FiCheckCircle className="h-5 w-5" />
+                    </div>
+                    <p className="text-sm font-semibold text-primary-text">All caught up</p>
+                    <p className="text-xs text-tertiary-text mt-1">
+                      There are no pending payments awaiting verification.
+                    </p>
+                  </td>
                 </tr>
               )}
             </tbody>
