@@ -1,55 +1,77 @@
 import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, SafeAreaView } from 'react-native';
-import { useAuth } from '../context/AuthContext';
+import { View, Text, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { ScalePressable } from './ui/ScalePressable';
+
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+
+function withAlpha(hex: string, alphaHex: string) {
+  if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+    return `${hex}${alphaHex}`;
+  }
+  return 'rgba(245, 158, 11, 0.16)';
+}
 
 export function LockScreen() {
   const { unlockApp, logout, user } = useAuth();
+  const { primaryColor } = useTheme();
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
-    // Attempt unlock on mount
     unlockApp();
   }, []);
 
+  const entering = reducedMotion
+    ? FadeIn.duration(180)
+    : FadeInDown.duration(320).easing(EASE_OUT);
+
   return (
-    <LinearGradient
-      colors={['#000000', '#1a1a1a']}
-      style={styles.container}
-    >
-      <SafeAreaView style={styles.content}>
-        <View style={styles.header}>
-          <View style={styles.logoContainer}>
-            <Ionicons name="shield-checkmark" size={64} color="#fbbf24" />
+    <View style={styles.container} className="bg-background">
+      <LinearGradient
+        colors={[withAlpha(primaryColor, '24'), 'transparent']}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 320 }}
+        pointerEvents="none"
+      />
+      <SafeAreaView className="flex-1 justify-between items-center px-6 py-12">
+        <Animated.View entering={entering} className="items-center mt-10">
+          <View className="w-24 h-24 rounded-3xl bg-primary/10 border border-primary/25 items-center justify-center mb-6">
+            <Ionicons name="shield-checkmark-outline" size={44} color={primaryColor} />
           </View>
-          <Text style={styles.title}>Secure Access</Text>
-          <Text style={styles.subtitle}>
+          <Text className="text-foreground font-bold text-2xl tracking-tight mb-2">
+            Secure Access
+          </Text>
+          <Text className="text-foreground/60 text-base">
             Welcome back, {user?.firstName || 'Member'}
           </Text>
-        </View>
+        </Animated.View>
 
-        <View style={styles.actions}>
-          <TouchableOpacity 
-            style={styles.unlockButton}
+        <View className="w-full max-w-sm gap-3">
+          <ScalePressable
             onPress={() => unlockApp()}
+            className="bg-primary h-14 rounded-2xl flex-row items-center justify-center gap-2.5 shadow-lg shadow-primary/25"
           >
-            <Ionicons name="finger-print" size={24} color="#000000" />
-            <Text style={styles.unlockText}>Unlock with Biometrics</Text>
-          </TouchableOpacity>
+            <Ionicons name="finger-print" size={22} color="#ffffff" />
+            <Text className="text-white font-semibold text-base">Unlock with Biometrics</Text>
+          </ScalePressable>
 
-          <TouchableOpacity 
-            style={styles.logoutButton}
+          <ScalePressable
             onPress={() => logout()}
+            className="h-12 rounded-2xl items-center justify-center"
           >
-            <Text style={styles.logoutText}>Switch Account / Logout</Text>
-          </TouchableOpacity>
+            <Text className="text-red-500 font-semibold text-sm">Switch Account / Sign Out</Text>
+          </ScalePressable>
         </View>
 
-        <Text style={styles.footer}>
-          Your data is encrypted and protected.
+        <Text className="text-foreground/45 text-xs">
+          Your cooperative records are encrypted and protected.
         </Text>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -58,67 +80,4 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 9999,
   },
-  content: {
-    flex: 1,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 60,
-  },
-  header: {
-    alignItems: 'center',
-    marginTop: 40,
-  },
-  logoContainer: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(251, 191, 36, 0.1)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.3)',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#ffffff',
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#a1a1aa',
-  },
-  actions: {
-    width: '100%',
-    paddingHorizontal: 40,
-    gap: 16,
-  },
-  unlockButton: {
-    backgroundColor: '#fbbf24',
-    flexDirection: 'row',
-    height: 56,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 12,
-  },
-  unlockText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#000000',
-  },
-  logoutButton: {
-    height: 56,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  logoutText: {
-    color: '#ef4444',
-    fontSize: 15,
-  },
-  footer: {
-    color: '#52525b',
-    fontSize: 12,
-  }
 });

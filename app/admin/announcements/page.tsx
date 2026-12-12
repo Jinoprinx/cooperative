@@ -1,7 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { FaBullhorn, FaPlus, FaTrash, FaEdit, FaCheckCircle, FaExclamationCircle, FaTimes, FaToggleOn, FaToggleOff } from 'react-icons/fa';
+import { useState, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { toast } from 'react-hot-toast';
+import {
+  FiVolume2,
+  FiPlus,
+  FiEdit2,
+  FiTrash2,
+  FiX,
+  FiCheckCircle,
+  FiAlertCircle,
+} from 'react-icons/fi';
 import { useAuth } from '@/app/context/AuthContext';
 import axios from 'axios';
 
@@ -19,11 +29,12 @@ interface Announcement {
 }
 
 export default function AdminAnnouncements() {
+  const shouldReduceMotion = useReducedMotion();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
-  
+
   // Modal / Form states
   const [showFormModal, setShowFormModal] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
@@ -35,29 +46,26 @@ export default function AdminAnnouncements() {
 
   const { token } = useAuth();
 
-  const fetchAnnouncements = async () => {
+  const fetchAnnouncements = useCallback(async () => {
     try {
       setLoading(true);
       const response = await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/announcements/admin`, {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
       });
       setAnnouncements(response.data || []);
-      setLoading(false);
     } catch (err: any) {
       console.error('Error fetching announcements:', err);
-      setMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Failed to fetch announcements'
-      });
+      toast.error(err.response?.data?.message || 'Failed to fetch announcements');
+    } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     if (token) {
       fetchAnnouncements();
     }
-  }, [token]);
+  }, [token, fetchAnnouncements]);
 
   const handleOpenCreate = () => {
     setEditingAnnouncement(null);
@@ -76,7 +84,7 @@ export default function AdminAnnouncements() {
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim() || !formData.content.trim()) {
-      setMessage({ type: 'error', text: 'Title and content are required' });
+      setMessage({ type: 'error', text: 'Title and content are required.' });
       return;
     }
 
@@ -85,30 +93,30 @@ export default function AdminAnnouncements() {
 
     try {
       if (editingAnnouncement) {
-        // Update existing announcement
         const res = await axios.put(
           `${process.env.NEXT_PUBLIC_API_URL}/announcements/${editingAnnouncement._id}`,
           formData,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        setMessage({ type: 'success', text: 'Announcement updated successfully' });
-        setAnnouncements(announcements.map(a => a._id === editingAnnouncement._id ? res.data.announcement : a));
+        setMessage({ type: 'success', text: 'Announcement updated successfully.' });
+        setAnnouncements(prev =>
+          prev.map(a => (a._id === editingAnnouncement._id ? res.data.announcement : a))
+        );
       } else {
-        // Create new announcement
         const res = await axios.post(
           `${process.env.NEXT_PUBLIC_API_URL}/announcements`,
           formData,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        setMessage({ type: 'success', text: 'Announcement created successfully' });
-        setAnnouncements([res.data.announcement, ...announcements]);
+        setMessage({ type: 'success', text: 'Announcement created successfully.' });
+        setAnnouncements(prev => [res.data.announcement, ...prev]);
       }
-      setTimeout(() => setShowFormModal(false), 800);
+      setTimeout(() => setShowFormModal(false), 600);
     } catch (err: any) {
       console.error('Error saving announcement:', err);
       setMessage({
         type: 'error',
-        text: err.response?.data?.message || 'Failed to save announcement'
+        text: err.response?.data?.message || 'Failed to save announcement.',
       });
     } finally {
       setIsSaving(false);
@@ -122,10 +130,15 @@ export default function AdminAnnouncements() {
         {},
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      setAnnouncements(announcements.map(a => a._id === announcement._id ? res.data.announcement : a));
+      setAnnouncements(prev =>
+        prev.map(a => (a._id === announcement._id ? res.data.announcement : a))
+      );
+      toast.success(
+        res.data.announcement?.isActive ? 'Announcement published.' : 'Announcement moved to draft.'
+      );
     } catch (err: any) {
       console.error('Error toggling announcement active status:', err);
-      alert(err.response?.data?.message || 'Failed to update announcement status');
+      toast.error(err.response?.data?.message || 'Failed to update announcement status.');
     }
   };
 
@@ -137,116 +150,140 @@ export default function AdminAnnouncements() {
   const handleConfirmDelete = async () => {
     if (!announcementToDelete) return;
     try {
-      await axios.delete(`${process.env.NEXT_PUBLIC_API_URL}/announcements/${announcementToDelete}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setAnnouncements(announcements.filter(a => a._id !== announcementToDelete));
+      await axios.delete(
+        `${process.env.NEXT_PUBLIC_API_URL}/announcements/${announcementToDelete}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setAnnouncements(prev => prev.filter(a => a._id !== announcementToDelete));
       setShowDeleteModal(false);
       setAnnouncementToDelete(null);
+      toast.success('Announcement deleted.');
     } catch (err: any) {
       console.error('Error deleting announcement:', err);
-      alert(err.response?.data?.message || 'Failed to delete announcement');
+      toast.error(err.response?.data?.message || 'Failed to delete announcement.');
     }
   };
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-GB', {
+  const formatDate = (dateString: string) =>
+    new Date(dateString).toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
     });
-  };
+
+  const modalTransition = shouldReduceMotion
+    ? { duration: 0.01 }
+    : { type: 'spring' as const, bounce: 0, duration: 0.3 };
 
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
         <div className="text-center">
-          <div className="loader mb-4 h-8 w-8 rounded-full border-4 border-t-4 border-gray-200 border-t-primary animate-spin"></div>
-          <p className="text-secondary-text">Loading notices...</p>
+          <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-medium text-tertiary-text">Loading announcements…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-10 pb-20 max-w-6xl mx-auto">
+    <div className="space-y-6 pb-20 max-w-6xl mx-auto">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
-          <span className="text-primary text-[10px] font-black uppercase tracking-[0.4em] mb-2 block">Broadcasting Board</span>
-          <h1 className="text-4xl sm:text-5xl font-black text-primary-text tracking-tighter">
-            Cooperative <span className="text-tertiary-text">Announcements</span>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-primary-text tracking-tight">
+            Announcements
           </h1>
+          <p className="text-sm text-secondary-text mt-1">
+            Publish and manage notices visible on member dashboards.
+          </p>
         </div>
         <button
+          type="button"
           onClick={handleOpenCreate}
-          className="btn-primary flex items-center gap-3 px-8 py-4 rounded-2xl group transition-all duration-500 hover:scale-[1.02]"
+          className="btn-primary btn-tactile !rounded-xl flex items-center gap-2 px-4 py-2.5 text-xs font-semibold"
         >
-          <FaPlus className="h-5 w-5 group-hover:animate-pulse" />
-          <span className="text-xs uppercase tracking-widest font-black">Draft Notice</span>
+          <FiPlus className="h-4 w-4" />
+          New Announcement
         </button>
       </div>
 
       {/* Announcements Table Card */}
-      <div className="card-premium p-0 overflow-hidden">
+      <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-border bg-surface">
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Notice Details</th>
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Author / Date</th>
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest">Visibility</th>
-                <th className="px-8 py-6 text-[10px] font-black text-tertiary-text uppercase tracking-widest text-right">Operations</th>
+              <tr className="border-b border-[var(--hairline-border)] bg-surface-lighter/60 text-xs font-semibold text-secondary-text">
+                <th className="px-6 py-3.5">Notice</th>
+                <th className="px-6 py-3.5">Author & Date</th>
+                <th className="px-6 py-3.5">Visibility</th>
+                <th className="px-6 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border font-medium">
-              {announcements.map((announcement) => (
-                <tr key={announcement._id} className="group hover:bg-surface-lighter transition-colors">
-                  <td className="px-8 py-6 max-w-md">
-                    <div className="flex flex-col gap-1">
-                      <span className="text-primary-text font-bold text-base leading-snug">{announcement.title}</span>
-                      <span className="text-xs text-tertiary-text line-clamp-2 leading-relaxed">{announcement.content}</span>
-                    </div>
+            <tbody className="divide-y divide-[var(--hairline-border)] text-sm">
+              {announcements.map(announcement => (
+                <tr
+                  key={announcement._id}
+                  className="hover:bg-surface-lighter/50 transition-colors"
+                >
+                  <td className="px-6 py-4 max-w-md">
+                    <p className="text-primary-text font-semibold leading-snug">
+                      {announcement.title}
+                    </p>
+                    <p className="text-xs text-secondary-text line-clamp-2 mt-0.5 leading-relaxed">
+                      {announcement.content}
+                    </p>
                   </td>
-                  <td className="px-8 py-6">
-                    <div className="flex flex-col">
-                      <span className="text-sm text-primary-text font-bold">
-                        {announcement.createdBy ? `${announcement.createdBy.firstName} ${announcement.createdBy.lastName}` : 'System Admin'}
-                      </span>
-                      <span className="text-[10px] text-tertiary-text font-bold uppercase tracking-wider">{formatDate(announcement.createdAt)}</span>
-                    </div>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <p className="text-xs font-semibold text-primary-text">
+                      {announcement.createdBy
+                        ? `${announcement.createdBy.firstName} ${announcement.createdBy.lastName}`
+                        : 'System Admin'}
+                    </p>
+                    <p className="text-[11px] text-tertiary-text tabular-nums mt-0.5">
+                      {formatDate(announcement.createdAt)}
+                    </p>
                   </td>
-                  <td className="px-8 py-6">
+                  <td className="px-6 py-4 whitespace-nowrap">
                     <button
+                      type="button"
                       onClick={() => handleToggleActive(announcement)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border transition-all ${
-                        announcement.isActive 
-                          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
-                          : 'bg-surface border-border text-tertiary-text'
+                      title={announcement.isActive ? 'Move to draft' : 'Publish notice'}
+                      className={`btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                        announcement.isActive
+                          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-surface-lighter border-[var(--hairline-border)] text-tertiary-text'
                       }`}
-                      title={announcement.isActive ? "Deactivate Notice" : "Activate Notice"}
                     >
-                      <div className={`w-1 h-1 rounded-full ${announcement.isActive ? 'bg-emerald-400 animate-pulse' : 'bg-white/20'}`} />
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          announcement.isActive ? 'bg-emerald-500' : 'bg-tertiary-text/50'
+                        }`}
+                      />
                       {announcement.isActive ? 'Active' : 'Draft'}
                     </button>
                   </td>
-                  <td className="px-8 py-6 text-right whitespace-nowrap">
+                  <td className="px-6 py-4 text-right whitespace-nowrap">
                     <div className="flex justify-end gap-2">
                       <button
+                        type="button"
                         onClick={() => handleOpenEdit(announcement)}
-                        className="w-10 h-10 flex items-center justify-center rounded-xl bg-primary/10 border border-primary/20 text-primary hover:bg-primary hover:text-white transition-all"
                         title="Edit announcement"
+                        aria-label="Edit announcement"
+                        className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-primary/10 border border-primary/20 text-primary hover:bg-primary hover:text-white transition-colors"
                       >
-                        <FaEdit className="h-4 w-4" />
+                        <FiEdit2 className="h-3.5 w-3.5" />
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteClick(announcement._id)}
-                        className="w-10 h-10 flex items-center justify-center rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all"
                         title="Delete announcement"
+                        aria-label="Delete announcement"
+                        className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-colors"
                       >
-                        <FaTrash className="h-4 w-4" />
+                        <FiTrash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </td>
@@ -256,117 +293,174 @@ export default function AdminAnnouncements() {
           </table>
         </div>
         {announcements.length === 0 && (
-          <div className="p-32 text-center bg-surface">
-            <FaBullhorn className="h-12 w-12 text-tertiary-text/30 mx-auto mb-4" />
-            <p className="text-tertiary-text text-sm font-black uppercase tracking-[0.4em]">No announcements found</p>
-            <p className="text-xs text-tertiary-text/60 uppercase tracking-widest mt-1">Add your first dashboard notice above.</p>
+          <div className="py-20 text-center">
+            <div className="w-11 h-11 rounded-2xl bg-surface-lighter border border-[var(--hairline-border)] flex items-center justify-center mx-auto mb-3 text-tertiary-text">
+              <FiVolume2 className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-primary-text">No announcements yet</p>
+            <p className="text-xs text-tertiary-text mt-1">
+              Create your first notice using the button above.
+            </p>
           </div>
         )}
       </div>
 
       {/* Creation / Editing Modal */}
-      {showFormModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="relative w-full max-w-2xl glass-card border border-border rounded-[2.5rem] bg-surface p-8 shadow-2xl animate-scaleUp">
-            
-            {/* Close Button */}
-            <button
+      <AnimatePresence>
+        {showFormModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
               onClick={() => setShowFormModal(false)}
-              className="absolute top-6 right-6 w-10 h-10 flex items-center justify-center rounded-xl bg-surface border border-border text-tertiary-text hover:text-primary-text transition-all"
+            />
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={modalTransition}
+              className="relative w-full max-w-xl surface-card p-6 sm:p-7 shadow-2xl"
             >
-              <FaTimes className="h-4 w-4" />
-            </button>
-
-            {/* Modal Header */}
-            <div className="mb-8 flex items-center gap-3">
-              <FaBullhorn className="text-primary h-6 w-6" />
-              <h2 className="text-2xl font-black tracking-tighter text-primary-text">
-                {editingAnnouncement ? 'Modify' : 'Draft'} <span className="text-tertiary-text">Notice</span>
-              </h2>
-            </div>
-
-            {/* Status Alert Messages */}
-            {message.text && (
-              <div className={`p-4 rounded-xl flex items-center border mb-6 ${
-                message.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500' : 'bg-red-500/10 border-red-500/20 text-red-500'
-              }`}>
-                {message.type === 'success' ? <FaCheckCircle className="mr-3 h-5 w-5" /> : <FaExclamationCircle className="mr-3 h-5 w-5" />}
-                <span className="text-xs font-black uppercase tracking-widest">{message.text}</span>
-              </div>
-            )}
-
-            {/* Form */}
-            <form onSubmit={handleFormSubmit} className="space-y-6">
-              <div className="relative group/field">
-                <span className="absolute top-2 left-6 text-[8px] font-black text-tertiary-text uppercase tracking-[0.2em] group-focus-within/field:text-primary transition-colors">Notice Title</span>
-                <input
-                  type="text"
-                  maxLength={100}
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="e.g. End of Year AGM Update"
-                  className="w-full bg-surface border border-border rounded-2xl p-6 pt-8 text-primary-text outline-none focus:border-primary transition-all font-bold"
-                  required
-                />
-              </div>
-
-              <div className="relative group/field">
-                <span className="absolute top-2 left-6 text-[8px] font-black text-tertiary-text uppercase tracking-[0.2em] group-focus-within/field:text-primary transition-colors">Notice Body (Plain Text only)</span>
-                <textarea
-                  maxLength={2000}
-                  rows={6}
-                  value={formData.content}
-                  onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                  placeholder="Type details here..."
-                  className="w-full bg-surface border border-border rounded-2xl p-6 pt-8 text-primary-text outline-none focus:border-primary transition-all font-medium resize-none"
-                  required
-                />
-              </div>
-
-              <div className="flex gap-4 justify-end pt-4">
+              <div className="flex items-start justify-between gap-4 mb-5">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                    <FiVolume2 className="h-4 w-4" />
+                  </div>
+                  <h2 className="font-display text-lg font-bold text-primary-text">
+                    {editingAnnouncement ? 'Edit Announcement' : 'New Announcement'}
+                  </h2>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowFormModal(false)}
-                  className="px-8 py-4 rounded-2xl border border-border text-xs uppercase tracking-widest font-black text-primary-text hover:bg-surface-lighter transition-all"
+                  aria-label="Close modal"
+                  className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-surface-lighter border border-[var(--hairline-border)] text-tertiary-text hover:text-primary-text"
+                >
+                  <FiX className="h-4 w-4" />
+                </button>
+              </div>
+
+              {message.text && (
+                <div
+                  className={`p-3 rounded-xl flex items-center gap-2 border mb-5 text-xs font-medium ${
+                    message.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-red-500/10 border-red-500/20 text-red-500'
+                  }`}
+                >
+                  {message.type === 'success' ? (
+                    <FiCheckCircle className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <FiAlertCircle className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>{message.text}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleFormSubmit} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-secondary-text">
+                    Title
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={formData.title}
+                    onChange={e => setFormData({ ...formData, title: e.target.value })}
+                    placeholder="e.g. End of Year AGM Update"
+                    className="input-apple"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-secondary-text">
+                    Message
+                  </label>
+                  <textarea
+                    maxLength={2000}
+                    rows={5}
+                    value={formData.content}
+                    onChange={e => setFormData({ ...formData, content: e.target.value })}
+                    placeholder="Write the announcement details..."
+                    className="input-apple resize-none"
+                    required
+                  />
+                </div>
+
+                <div className="flex gap-2.5 justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFormModal(false)}
+                    className="btn-tactile px-4 py-2.5 rounded-xl bg-surface-lighter border border-[var(--hairline-border)] text-xs font-semibold text-primary-text"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="btn-primary btn-tactile !rounded-xl px-5 py-2.5 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {isSaving
+                      ? 'Saving…'
+                      : editingAnnouncement
+                      ? 'Update Notice'
+                      : 'Publish Notice'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {showDeleteModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => setShowDeleteModal(false)}
+            />
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={modalTransition}
+              className="relative w-full max-w-md surface-card p-6 shadow-2xl"
+            >
+              <h3 className="font-display text-lg font-bold text-primary-text mb-2">
+                Delete Announcement?
+              </h3>
+              <p className="text-xs text-secondary-text mb-6 leading-relaxed">
+                Members will no longer see this notice on their dashboard. This action cannot be
+                undone.
+              </p>
+              <div className="flex gap-2.5 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(false)}
+                  className="btn-tactile px-4 py-2 rounded-xl bg-surface-lighter border border-[var(--hairline-border)] text-xs font-semibold text-primary-text"
                 >
                   Cancel
                 </button>
                 <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="btn-primary px-8 py-4 rounded-2xl text-xs uppercase tracking-widest font-black text-white hover:scale-[1.02] transition-all disabled:opacity-50"
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  className="btn-tactile px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition-colors"
                 >
-                  {isSaving ? 'Saving...' : editingAnnouncement ? 'Update Notice' : 'Publish Notice'}
+                  Delete Notice
                 </button>
               </div>
-            </form>
+            </motion.div>
           </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-md glass-card border border-border rounded-[2.5rem] bg-surface p-8 shadow-2xl animate-scaleUp">
-            <h3 className="text-xl font-black tracking-tighter text-primary-text mb-4">Confirm Deletion</h3>
-            <p className="text-secondary-text text-sm mb-8">Are you sure you want to delete this notice? Members will no longer see it on their dashboard. This action is irreversible.</p>
-            <div className="flex gap-4 justify-end">
-              <button
-                onClick={() => setShowDeleteModal(false)}
-                className="px-6 py-3 rounded-xl border border-border text-xs uppercase tracking-widest font-black text-primary-text hover:bg-surface-lighter transition-all"
-              >
-                No, Keep
-              </button>
-              <button
-                onClick={handleConfirmDelete}
-                className="px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-xs uppercase tracking-widest font-black text-white hover:scale-[1.02] transition-all"
-              >
-                Yes, Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </div>
   );
 }
