@@ -3,6 +3,12 @@ import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
 import { Transaction, ActiveLoan, TransactionSummary } from '@/app/types';
+import {
+  isJwtExpired,
+  isInactivityExceeded,
+  isAuthExpiredError,
+  clearSessionStorage,
+} from '@/app/lib/session';
 
 export function useDashboardData() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -19,7 +25,13 @@ export function useDashboardData() {
     try {
       const token = localStorage.getItem('token');
       if (!token) {
-        router.push('/auth/login');
+        router.replace('/auth/login');
+        return;
+      }
+      if (isInactivityExceeded() || isJwtExpired(token)) {
+        const reason = isInactivityExceeded() ? 'inactivity' : 'session_expired';
+        clearSessionStorage();
+        router.replace(`/auth/login?reason=${reason}`);
         return;
       }
 
@@ -48,9 +60,15 @@ export function useDashboardData() {
         totalWithdrawals: transactionsResponse.data.summary?.totalWithdrawals || 0,
         lastDepositAmount: transactionsResponse.data.lastDepositAmount || 0,
       });
+      setError(null);
       setLoading(false);
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
+    } catch (err) {
+      if (isAuthExpiredError(err)) {
+        clearSessionStorage();
+        router.replace('/auth/login?reason=session_expired');
+        return;
+      }
+      console.error('Error fetching dashboard data:', err);
       setError('Failed to load dashboard data. Please try again.');
       setLoading(false);
     }

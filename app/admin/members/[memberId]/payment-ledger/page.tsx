@@ -6,6 +6,7 @@ import axios from 'axios';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { PaymentRecord, Member } from '@/app/types';
 import { FiArrowLeft, FiUploadCloud, FiX, FiFileText, FiAlertCircle } from 'react-icons/fi';
+import PassbookView from '@/app/components/PassbookView';
 
 export default function MemberPaymentLedger() {
   const params = useParams();
@@ -19,6 +20,7 @@ export default function MemberPaymentLedger() {
   const [uploading, setUploading] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'passbook' | 'receipts'>('passbook');
 
   // Filter states
   const [startDate, setStartDate] = useState('');
@@ -190,6 +192,39 @@ export default function MemberPaymentLedger() {
         )}
       </div>
 
+      {/* Tab Switcher: 1:1 Personal Ledger Passbook vs Uploaded Receipts */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('passbook')}
+          className={`btn-tactile px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+            activeTab === 'passbook'
+              ? 'bg-primary text-white border-primary'
+              : 'bg-surface border-[var(--hairline-border)] text-secondary-text hover:text-primary-text'
+          }`}
+        >
+          Personal Ledger (1:1 Passbook)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('receipts')}
+          className={`btn-tactile px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+            activeTab === 'receipts'
+              ? 'bg-primary text-white border-primary'
+              : 'bg-surface border-[var(--hairline-border)] text-secondary-text hover:text-primary-text'
+          }`}
+        >
+          Uploaded Payment Receipts ({paymentRecords.length})
+        </button>
+      </div>
+
+      {activeTab === 'passbook' ? (
+        <PassbookView
+          endpoint={`/books/personal-ledger/${memberId}`}
+          title="Personal Ledger (1:1 Member Passbook)"
+        />
+      ) : (
+        <>
       {/* Filter Section */}
       <div className="surface-card p-5">
         <div className="flex flex-col lg:flex-row lg:items-end gap-4">
@@ -309,6 +344,8 @@ export default function MemberPaymentLedger() {
           </table>
         </div>
       </div>
+        </>
+      )}
 
       {/* Upload Modal */}
       <AnimatePresence>

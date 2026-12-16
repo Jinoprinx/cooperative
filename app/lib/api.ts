@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios';
+import { isAuthExpiredError, clearSessionStorage } from '@/app/lib/session';
 
 // Create axios instance with base configuration
 export const api = axios.create({
@@ -46,12 +47,13 @@ api.interceptors.response.use(
       return Promise.reject(new Error('Unable to connect to server. Please check your internet connection.'));
     }
 
-    // Handle authentication errors
-    if (error.response.status === 401) {
+    // Handle authentication / expired session errors
+    if (isAuthExpiredError(error)) {
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/auth/login';
+        clearSessionStorage();
+        if (!window.location.pathname.startsWith('/auth/')) {
+          window.location.href = '/auth/login?reason=session_expired';
+        }
       }
     }
 

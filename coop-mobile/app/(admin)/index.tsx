@@ -14,6 +14,9 @@ import {
   Platform,
 } from 'react-native';
 import * as ExpoLinking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { storage } from '../../lib/storage';
+import { Config } from '../../constants/config';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
@@ -63,6 +66,21 @@ export default function AdminDashboard() {
   const [pinError, setPinError] = React.useState('');
   const [verifyingPin, setVerifyingPin] = React.useState(false);
   const [isProcessingPayment, setIsProcessingPayment] = React.useState(false);
+  const currentYear = new Date().getFullYear();
+
+  const handleDownloadAgmPdf = async () => {
+    try {
+      const token = await storage.getToken();
+      if (!token) {
+        Alert.alert('Session Expired', 'Please sign in again to download the AGM Booklet.');
+        return;
+      }
+      const url = `${Config.API_BASE_URL}/accounting/agm/${currentYear}/export?format=pdf&token=${encodeURIComponent(token)}`;
+      await WebBrowser.openBrowserAsync(url);
+    } catch (err: any) {
+      Alert.alert('Download Error', err?.message || 'Unable to open AGM Booklet PDF.');
+    }
+  };
 
   const handlePayBills = async () => {
     try {
@@ -248,6 +266,32 @@ export default function AdminDashboard() {
                 </View>
               </>
             )}
+          </Card>
+        </Animated.View>
+
+        {/* Accounting & One-Click AGM */}
+        <Animated.View entering={reduceMotion ? undefined : FadeInDown.delay(65).duration(260)}>
+          <Card className="mb-5 p-5 border-emerald-500/20 bg-emerald-500/5">
+            <View className="flex-row items-center justify-between mb-3">
+              <View className="flex-1 mr-3">
+                <Text className="text-foreground font-bold text-sm">
+                  Books of Account &amp; One-Click AGM
+                </Text>
+                <Text className="text-foreground/60 text-xs mt-0.5">
+                  Download FY {currentYear} Trial Balance, Balance Sheet &amp; Dividend Schedule PDF.
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="book-open-variant" size={24} color="#10b981" />
+            </View>
+            <ScalePressable
+              onPress={handleDownloadAgmPdf}
+              className="bg-emerald-600 rounded-xl py-3 px-4 flex-row items-center justify-center"
+            >
+              <MaterialCommunityIcons name="file-pdf-box" size={18} color="#ffffff" />
+              <Text className="text-white font-bold text-xs ml-2">
+                Download FY {currentYear} AGM Booklet (PDF)
+              </Text>
+            </ScalePressable>
           </Card>
         </Animated.View>
 

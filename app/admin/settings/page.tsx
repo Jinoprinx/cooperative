@@ -84,6 +84,13 @@ export default function SettingsPage() {
           name: 'Capital Mobilization',
         },
       },
+      accounting: {
+        fiscalYearStartMonth: 1,
+        entranceFeeAmount: 0,
+        statutoryReserveRate: 25,
+        educationFundRate: 10,
+        agmNumberCounter: 1,
+      },
     },
   });
 
@@ -118,6 +125,13 @@ export default function SettingsPage() {
                 tenant.settings?.paymentAllocation?.capitalMobilization?.name ||
                 'Capital Mobilization',
             },
+          },
+          accounting: {
+            fiscalYearStartMonth: tenant.settings?.accounting?.fiscalYearStartMonth ?? 1,
+            entranceFeeAmount: tenant.settings?.accounting?.entranceFeeAmount ?? 0,
+            statutoryReserveRate: tenant.settings?.accounting?.statutoryReserveRate ?? 25,
+            educationFundRate: tenant.settings?.accounting?.educationFundRate ?? 10,
+            agmNumberCounter: tenant.settings?.accounting?.agmNumberCounter ?? 1,
           },
         },
       });
@@ -627,6 +641,123 @@ export default function SettingsPage() {
                   />
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Cooperative Accounting & AGM Defaults */}
+          <div className="surface-card p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                <FiDollarSign className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-primary-text">
+                  Accounting &amp; AGM Defaults
+                </h2>
+                <p className="text-xs text-tertiary-text">
+                  Entrance fees are collected manually via Official Receipts in Books of Account.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-secondary-text">
+                  Default Entrance Fee (NGN)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={formData.settings.accounting?.entranceFeeAmount ?? 0}
+                  onChange={e =>
+                    setFormData(prev => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        accounting: {
+                          ...prev.settings.accounting,
+                          entranceFeeAmount: parseFloat(e.target.value) || 0,
+                        },
+                      },
+                    }))
+                  }
+                  className="input-apple font-semibold tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-secondary-text">
+                  Next AGM Number
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={formData.settings.accounting?.agmNumberCounter ?? 1}
+                  onChange={e =>
+                    setFormData(prev => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        accounting: {
+                          ...prev.settings.accounting,
+                          agmNumberCounter: parseInt(e.target.value, 10) || 1,
+                        },
+                      },
+                    }))
+                  }
+                  className="input-apple font-semibold tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-secondary-text">
+                  Statutory Reserve Rate (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={formData.settings.accounting?.statutoryReserveRate ?? 25}
+                  onChange={e =>
+                    setFormData(prev => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        accounting: {
+                          ...prev.settings.accounting,
+                          statutoryReserveRate: parseFloat(e.target.value) || 0,
+                        },
+                      },
+                    }))
+                  }
+                  className="input-apple font-semibold tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-secondary-text">
+                  Education Fund Rate (%)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={formData.settings.accounting?.educationFundRate ?? 10}
+                  onChange={e =>
+                    setFormData(prev => ({
+                      ...prev,
+                      settings: {
+                        ...prev.settings,
+                        accounting: {
+                          ...prev.settings.accounting,
+                          educationFundRate: parseFloat(e.target.value) || 0,
+                        },
+                      },
+                    }))
+                  }
+                  className="input-apple font-semibold tabular-nums"
+                />
+              </div>
             </div>
           </div>
 

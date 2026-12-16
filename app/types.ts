@@ -42,6 +42,9 @@ export type Member = {
   };
   phoneNumber: string;
   role?: 'member' | 'admin' | 'super-admin';
+  officerTitle?: string;
+  entranceFeePaid?: boolean;
+  entranceFeeReceiptNumber?: string;
   status: 'pending' | 'active' | 'rejected';
   isManual?: boolean;
   mustChangePassword?: boolean;

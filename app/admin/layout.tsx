@@ -11,7 +11,7 @@ import {
   FiCreditCard,
   FiFileText,
   FiBriefcase,
-  FiBarChart2,
+  FiAward,
   FiVolume2,
   FiSettings,
   FiUser,
@@ -19,6 +19,14 @@ import {
   FiMenu,
   FiX,
   FiArrowRightCircle,
+  FiBookOpen,
+  FiChevronDown,
+  FiFilePlus,
+  FiGrid,
+  FiDollarSign,
+  FiLayers,
+  FiClipboard,
+  FiEdit3,
 } from 'react-icons/fi';
 import { useAuth } from '@/app/context/AuthContext';
 import { useTenant } from '@/app/context/TenantContext';
@@ -32,10 +40,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const shouldReduceMotion = useReducedMotion();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isOnAccountingRoute = pathname.startsWith('/admin/accounting');
+  const [accountBooksOpen, setAccountBooksOpen] = useState(() => pathname.startsWith('/admin/accounting'));
+
+  useEffect(() => {
+    if (isOnAccountingRoute) {
+      setAccountBooksOpen(true);
+    }
+  }, [isOnAccountingRoute]);
 
   useEffect(() => {
     if (!loading && (!user || user.role !== 'admin')) {
-      router.push('/auth/login');
+      router.replace('/auth/login');
     }
   }, [loading, user, router]);
 
@@ -61,30 +77,51 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     checkSubscription();
   }, [loading, user, pathname, router]);
 
-  if (loading) {
+  if (loading || !user || user.role !== 'admin') {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-xs font-medium text-tertiary-text">Loading admin portal…</p>
+          <p className="text-xs font-medium text-tertiary-text">
+            {loading ? 'Loading admin portal…' : 'Redirecting to sign in…'}
+          </p>
         </div>
       </div>
     );
   }
 
-  const navigation = [
+  const primaryNavTop = [
     { name: 'Dashboard', href: '/admin/dashboard', icon: FiHome },
     { name: 'Members', href: '/admin/members', icon: FiUsers },
     { name: 'Transactions', href: '/admin/transactions', icon: FiCreditCard },
     { name: 'Pending Payments', href: '/admin/payments/pending', icon: FiFileText },
     { name: 'Loans', href: '/admin/loans', icon: FiBriefcase },
-    { name: 'Reports', href: '/admin/reports', icon: FiBarChart2 },
+  ];
+
+  const primaryNavBottom = [
     { name: 'Announcements', href: '/admin/announcements', icon: FiVolume2 },
     { name: 'Settings', href: '/admin/settings', icon: FiSettings },
     { name: 'Account', href: '/admin/account', icon: FiUser },
   ];
 
-  const activeNav = navigation.find(n => pathname.startsWith(n.href));
+  const accountingNav = [
+    { name: 'Books Hub', href: '/admin/accounting', icon: FiBookOpen, exact: true },
+    { name: 'Vouchers & Receipts', href: '/admin/accounting/vouchers', icon: FiFilePlus },
+    { name: 'Analysis Book', href: '/admin/accounting/analysis-book', icon: FiGrid },
+    { name: 'Cash Book', href: '/admin/accounting/cash-book', icon: FiDollarSign },
+    { name: 'GL & Trial Balance', href: '/admin/accounting/general-ledger', icon: FiLayers },
+    { name: 'Loan Register', href: '/admin/accounting/loan-register', icon: FiClipboard },
+    { name: 'Minutes Book', href: '/admin/accounting/minutes', icon: FiEdit3 },
+    { name: 'AGM Studio', href: '/admin/accounting/agm', icon: FiAward },
+  ];
+
+  const isNavActive = (item: { href: string; exact?: boolean }) =>
+    item.exact ? pathname === item.href : pathname.startsWith(item.href);
+
+  const activeNav =
+    accountingNav.find(isNavActive) ||
+    primaryNavTop.find(isNavActive) ||
+    primaryNavBottom.find(isNavActive);
 
   return (
     <div className="min-h-[100dvh] bg-background text-primary-text selection:bg-primary selection:text-white transition-colors duration-200 relative isolate">
@@ -146,18 +183,107 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
               <div className="flex-1 overflow-y-auto px-3 custom-scrollbar">
                 <nav className="space-y-1">
-                  {navigation.map(item => {
-                    const isActive = pathname.startsWith(item.href);
+                  {primaryNavTop.map(item => {
+                    const isActive = isNavActive(item);
                     return (
                       <Link
                         key={item.name}
                         href={item.href}
                         onClick={() => setSidebarOpen(false)}
-                        className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                          isActive
+                        className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${isActive
                             ? 'bg-primary text-white font-semibold'
                             : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                          }`}
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.name}</span>
+                      </Link>
+                    );
+                  })}
+
+                  {/* Collapsible Cascading Account Books */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setAccountBooksOpen(prev => !prev)}
+                      aria-expanded={accountBooksOpen}
+                      aria-controls="mobile-account-books-submenu"
+                      className={`btn-tactile w-full flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                        isOnAccountingRoute && !accountBooksOpen
+                          ? 'bg-primary/10 text-primary font-semibold border border-primary/20'
+                          : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <FiBookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Account Books</span>
+                      </span>
+                      <FiChevronDown
+                        className={`h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                          accountBooksOpen ? 'rotate-180' : 'rotate-0'
                         }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {accountBooksOpen && (
+                        <motion.div
+                          id="mobile-account-books-submenu"
+                          initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                          transition={{
+                            duration: shouldReduceMotion ? 0.01 : 0.22,
+                            ease: [0.23, 1, 0.32, 1],
+                          }}
+                          className="overflow-hidden"
+                        >
+                          <div className="ml-5 pl-3 mt-1 border-l border-[var(--hairline-border)] space-y-0.5 py-1">
+                            {accountingNav.map((item, idx) => {
+                              const isActive = isNavActive(item);
+                              return (
+                                <motion.div
+                                  key={item.name}
+                                  initial={shouldReduceMotion ? false : { opacity: 0, y: -4 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  transition={{
+                                    duration: shouldReduceMotion ? 0.01 : 0.16,
+                                    delay: shouldReduceMotion ? 0 : idx * 0.025,
+                                    ease: [0.23, 1, 0.32, 1],
+                                  }}
+                                >
+                                  <Link
+                                    href={item.href}
+                                    onClick={() => setSidebarOpen(false)}
+                                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${isActive
+                                        ? 'bg-primary text-white font-semibold'
+                                        : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                                      }`}
+                                  >
+                                    <item.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{item.name}</span>
+                                  </Link>
+                                </motion.div>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {primaryNavBottom.map(item => {
+                    const isActive = isNavActive(item);
+                    return (
+                      <Link
+                        key={item.name}
+                        href={item.href}
+                        onClick={() => setSidebarOpen(false)}
+                        className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${isActive
+                            ? 'bg-primary text-white font-semibold'
+                            : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                          }`}
                       >
                         <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span className="truncate">{item.name}</span>
@@ -216,17 +342,126 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <nav className="flex-1 space-y-1">
-            {navigation.map(item => {
-              const isActive = pathname.startsWith(item.href);
+            {primaryNavTop.map(item => {
+              const isActive = isNavActive(item);
               return (
                 <Link
                   key={item.name}
                   href={item.href}
-                  className={`relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                    isActive
+                  className={`relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${isActive
                       ? 'text-white font-semibold'
                       : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                    }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="admin-nav-active"
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0.01 }
+                          : { type: 'spring', bounce: 0, duration: 0.3 }
+                      }
+                      className="absolute inset-0 rounded-xl bg-primary -z-10"
+                    />
+                  )}
+                  <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.name}</span>
+                </Link>
+              );
+            })}
+
+            {/* Collapsible Cascading Account Books */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setAccountBooksOpen(prev => !prev)}
+                aria-expanded={accountBooksOpen}
+                aria-controls="desktop-account-books-submenu"
+                className={`btn-tactile w-full flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                  isOnAccountingRoute && !accountBooksOpen
+                    ? 'bg-primary/10 text-primary font-semibold border border-primary/20'
+                    : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <FiBookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Account Books</span>
+                </span>
+                <FiChevronDown
+                  className={`h-4 w-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+                    accountBooksOpen ? 'rotate-180' : 'rotate-0'
                   }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              <AnimatePresence initial={false}>
+                {accountBooksOpen && (
+                  <motion.div
+                    id="desktop-account-books-submenu"
+                    initial={shouldReduceMotion ? { opacity: 1 } : { height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                    transition={{
+                      duration: shouldReduceMotion ? 0.01 : 0.22,
+                      ease: [0.23, 1, 0.32, 1],
+                    }}
+                    className="overflow-hidden"
+                  >
+                    <div className="ml-5 pl-3 mt-1 border-l border-[var(--hairline-border)] space-y-0.5 py-1">
+                      {accountingNav.map((item, idx) => {
+                        const isActive = isNavActive(item);
+                        return (
+                          <motion.div
+                            key={item.name}
+                            initial={shouldReduceMotion ? false : { opacity: 0, y: -4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{
+                              duration: shouldReduceMotion ? 0.01 : 0.16,
+                              delay: shouldReduceMotion ? 0 : idx * 0.025,
+                              ease: [0.23, 1, 0.32, 1],
+                            }}
+                          >
+                            <Link
+                              href={item.href}
+                              className={`relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${isActive
+                                  ? 'text-white font-semibold'
+                                  : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                                }`}
+                            >
+                              {isActive && (
+                                <motion.span
+                                  layoutId="admin-nav-active"
+                                  transition={
+                                    shouldReduceMotion
+                                      ? { duration: 0.01 }
+                                      : { type: 'spring', bounce: 0, duration: 0.3 }
+                                  }
+                                  className="absolute inset-0 rounded-lg bg-primary -z-10"
+                                />
+                              )}
+                              <item.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{item.name}</span>
+                            </Link>
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {primaryNavBottom.map(item => {
+              const isActive = isNavActive(item);
+              return (
+                <Link
+                  key={item.name}
+                  href={item.href}
+                  className={`relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${isActive
+                      ? 'text-white font-semibold'
+                      : 'text-secondary-text hover:text-primary-text hover:bg-surface-lighter'
+                    }`}
                 >
                   {isActive && (
                     <motion.span

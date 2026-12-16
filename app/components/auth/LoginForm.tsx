@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -26,7 +26,18 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export default function LoginForm() {
   const { login, handleGoogleAuthSuccess, loading: authLoading } = useAuth();
   const [error, setError] = useState('');
+  const [sessionNotice, setSessionNotice] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const reason = new URLSearchParams(window.location.search).get('reason');
+    if (reason === 'inactivity') {
+      setSessionNotice('You were signed out due to inactivity. Please sign in again.');
+    } else if (reason === 'session_expired') {
+      setSessionNotice('Your session expired. Please sign in again.');
+    }
+  }, []);
   const [showPassword, setShowPassword] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [availableTenants, setAvailableTenants] = useState<any[]>([]);
@@ -45,6 +56,7 @@ export default function LoginForm() {
 
   const onSubmit = async (data: LoginFormData) => {
     setError('');
+    setSessionNotice('');
     setLoading(true);
     try {
       await login(data.credential, data.password, tenant?.id || tenant?._id);
@@ -107,6 +119,21 @@ export default function LoginForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       <AnimatePresence initial={false}>
+        {sessionNotice && !error && (
+          <motion.div
+            initial={{ opacity: 0, y: shouldReduceMotion ? 0 : -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: shouldReduceMotion ? 0 : -6 }}
+            transition={{ duration: 0.18, ease: EASE_OUT }}
+            role="status"
+            className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3.5 py-3 flex items-start gap-2.5"
+          >
+            <FiAlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+            <p className="text-xs font-medium text-amber-600 dark:text-amber-400 leading-relaxed">
+              {sessionNotice}
+            </p>
+          </motion.div>
+        )}
         {error && (
           <motion.div
             initial={{ opacity: 0, y: shouldReduceMotion ? 0 : -6 }}

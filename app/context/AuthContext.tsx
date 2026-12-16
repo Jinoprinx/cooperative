@@ -1,8 +1,17 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import axios from 'axios';
 import { useRouter } from 'next/navigation';
+import {
+  INACTIVITY_TIMEOUT_MS,
+  LAST_ACTIVITY_KEY,
+  isJwtExpired,
+  isAuthExpiredError,
+  isInactivityExceeded,
+  touchLastActivity,
+  clearSessionStorage,
+} from '@/app/lib/session';
 
 interface User {
   _id: string;
@@ -53,6 +62,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const isExpiringRef = useRef(false);
+  const tokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    tokenRef.current = token;
+  }, [token]);
+
+  const expireSession = useCallback(
+    (reason: 'inactivity' | 'session_expired') => {
+      if (isExpiringRef.current) return;
+      isExpiringRef.current = true;
+      setToken(null);
+      setUser(null);
+      clearSessionStorage();
+      delete axios.defaults.headers.common['Authorization'];
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/')) {
+        router.replace(`/auth/login?reason=${reason}`);
+      }
+    },
+    [router]
+  );
 
   // Check for token on initial load
   useEffect(() => {
@@ -66,21 +96,36 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     if (urlToken && urlUser) {
       const decodedUser = JSON.parse(decodeURIComponent(urlUser));
+      isExpiringRef.current = false;
       setToken(urlToken);
       setUser(decodedUser);
       localStorage.setItem('token', urlToken);
       localStorage.setItem('user', JSON.stringify(decodedUser));
+      touchLastActivity();
       axios.defaults.headers.common['Authorization'] = `Bearer ${urlToken}`;
 
       // Clean up URL
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-      axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
+      const expiredJwt = isJwtExpired(storedToken);
+      const inactiveTooLong = isInactivityExceeded();
+      if (expiredJwt || inactiveTooLong) {
+        clearSessionStorage();
+        delete axios.defaults.headers.common['Authorization'];
+        const reason = inactiveTooLong ? 'inactivity' : 'session_expired';
+        if (!window.location.pathname.startsWith('/auth/')) {
+          router.replace(`/auth/login?reason=${reason}`);
+        }
+      } else {
+        isExpiringRef.current = false;
+        setToken(storedToken);
+        setUser(JSON.parse(storedUser));
+        touchLastActivity();
+        axios.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
+      }
     }
     setLoading(false);
-  }, []);
+  }, [router]);
 
   const login = async (credential: string, password: string, tenantId?: string) => {
     try {
@@ -126,10 +171,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return; // Stop execution here as we are redirecting
       }
 
+      isExpiringRef.current = false;
       setToken(token);
       setUser(user);
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
+      touchLastActivity();
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
 
       const redirectPath = 
@@ -178,10 +225,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return; // Stop execution here as we are redirecting
       }
 
+      isExpiringRef.current = false;
       setToken(token);
       setUser(user);
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
+      touchLastActivity();
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
 
       const redirectPath = 
@@ -202,10 +251,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         tenantId,
       });
       const { token, user } = response.data;
+      isExpiringRef.current = false;
       setToken(token);
       setUser(user);
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));
+      touchLastActivity();
       axios.defaults.headers.common['Authorization'] = `Bearer ${token}`; // Set default header for axios
       router.push(user.role === 'admin' ? '/admin/dashboard' : '/dashboard'); // Redirect based on role
     } catch (error) {
@@ -220,8 +271,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = () => {
     setToken(null);
     setUser(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearSessionStorage();
     delete axios.defaults.headers.common['Authorization']; // Remove default header
     router.push('/');
   };
@@ -232,12 +282,42 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const updateSession = (newToken: string, updatedUser: User) => {
+    isExpiringRef.current = false;
     setToken(newToken);
     setUser(updatedUser);
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(updatedUser));
+    touchLastActivity();
     axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
   };
+
+  // Global Axios response interceptor for expired / invalidated sessions
+  useEffect(() => {
+    const interceptorId = axios.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        const url = String(error?.config?.url || '');
+        const isAuthAttempt =
+          url.includes('/auth/login') ||
+          url.includes('/auth/register') ||
+          url.includes('/auth/google/login') ||
+          url.includes('/auth/forgot-password') ||
+          url.includes('/auth/reset-password');
+
+        if (!isAuthAttempt && isAuthExpiredError(error)) {
+          const hadToken = Boolean(localStorage.getItem('token') || tokenRef.current);
+          if (hadToken) {
+            expireSession('session_expired');
+          }
+        }
+        return Promise.reject(error);
+      }
+    );
+
+    return () => {
+      axios.interceptors.response.eject(interceptorId);
+    };
+  }, [expireSession]);
 
   // Sync profile data from backend to context / local storage
   useEffect(() => {
@@ -255,6 +335,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         };
         updateUser(mergedUser);
       } catch (err) {
+        if (isAuthExpiredError(err)) {
+          expireSession('session_expired');
+          return;
+        }
         console.error('Failed to fetch fresh user profile:', err);
       }
     };
@@ -265,32 +349,87 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const isAdmin = isAuthenticated && user?.role === 'admin';
   const isMainAdmin = isAdmin && !!user?.isMainAdmin;
 
-  // Inactivity Logout (20 minutes)
+  // Wall-clock + sleep-resilient Inactivity Logout (20 minutes)
   useEffect(() => {
-    let idleTimer: NodeJS.Timeout;
+    if (!isAuthenticated) return;
 
-    const resetTimer = () => {
+    let idleTimer: NodeJS.Timeout | null = null;
+    let lastTouchWrite = 0;
+
+    const scheduleTimer = () => {
       if (idleTimer) clearTimeout(idleTimer);
-      if (isAuthenticated) {
-        idleTimer = setTimeout(() => {
-          logout();
-        }, 20 * 60 * 1000); // 20 minutes
+      const raw = localStorage.getItem(LAST_ACTIVITY_KEY);
+      const lastAt = raw ? Number(raw) : Date.now();
+      const remaining = Math.max(0, INACTIVITY_TIMEOUT_MS - (Date.now() - lastAt));
+      idleTimer = setTimeout(() => {
+        expireSession('inactivity');
+      }, remaining);
+    };
+
+    const checkSessionHealth = () => {
+      if (isInactivityExceeded()) {
+        expireSession('inactivity');
+        return false;
+      }
+      if (isJwtExpired(localStorage.getItem('token'))) {
+        expireSession('session_expired');
+        return false;
+      }
+      return true;
+    };
+
+    const onUserActivity = () => {
+      // Check wall-clock inactivity BEFORE touching timestamp so sleeping laptops log out
+      if (!checkSessionHealth()) return;
+
+      const now = Date.now();
+      if (now - lastTouchWrite >= 5000) {
+        touchLastActivity();
+        lastTouchWrite = now;
+      }
+      scheduleTimer();
+    };
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (checkSessionHealth()) {
+        scheduleTimer();
       }
     };
 
-    // Events that reset the timer
-    const activityEvents = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
-    
-    if (isAuthenticated) {
-      activityEvents.forEach(event => window.addEventListener(event, resetTimer));
-      resetTimer(); // Initialize timer
+    const onStorageChange = (e: StorageEvent) => {
+      if (e.key === 'token' && !e.newValue) {
+        expireSession('session_expired');
+      }
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'mousedown',
+      'mousemove',
+      'keydown',
+      'scroll',
+      'touchstart',
+    ];
+
+    if (checkSessionHealth()) {
+      scheduleTimer();
     }
+
+    const heartbeat = setInterval(checkSessionHealth, 30 * 1000);
+    activityEvents.forEach((event) => window.addEventListener(event, onUserActivity, { passive: true }));
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('storage', onStorageChange);
 
     return () => {
       if (idleTimer) clearTimeout(idleTimer);
-      activityEvents.forEach(event => window.removeEventListener(event, resetTimer));
+      clearInterval(heartbeat);
+      activityEvents.forEach((event) => window.removeEventListener(event, onUserActivity));
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('storage', onStorageChange);
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, expireSession]);
 
   return (
     <AuthContext.Provider
