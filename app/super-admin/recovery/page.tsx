@@ -11,6 +11,8 @@ import {
     FiCheckCircle,
     FiArrowLeft,
     FiShield,
+    FiAward,
+    FiAlertTriangle,
 } from 'react-icons/fi';
 
 interface SearchUserResult {
@@ -20,9 +22,15 @@ interface SearchUserResult {
     email: string;
     phoneNumber?: string;
     role: string;
+    isMainAdmin?: boolean;
+    isManual?: boolean;
+    isActive?: boolean;
+    isDeleted?: boolean;
+    status?: string;
     tenantId?: {
         _id?: string;
         name?: string;
+        subdomain?: string;
     } | null;
 }
 
@@ -33,6 +41,7 @@ export default function SuperAdminRecoveryPage() {
     const [selectedUser, setSelectedUser] = useState<SearchUserResult | null>(null);
     const [newPassword, setNewPassword] = useState('');
     const [resetting, setResetting] = useState(false);
+    const [promotingMainAdmin, setPromotingMainAdmin] = useState(false);
     const shouldReduceMotion = useReducedMotion();
 
     const handleSearch = async (e: React.FormEvent) => {
@@ -89,6 +98,46 @@ export default function SuperAdminRecoveryPage() {
         }
     };
 
+    const handleAssignMainAdmin = async () => {
+        if (!selectedUser) return;
+        const coopLabel = selectedUser.tenantId?.name || 'their cooperative';
+        const confirmed = window.confirm(
+            `Designate ${selectedUser.firstName} ${selectedUser.lastName} (${selectedUser.email}) as the active Main Administrator of ${coopLabel}? Any other Main Admin flag in that cooperative will be transferred to this account.`
+        );
+        if (!confirmed) return;
+
+        setPromotingMainAdmin(true);
+        try {
+            const token = localStorage.getItem('token');
+            const response = await axios.post(
+                `${process.env.NEXT_PUBLIC_API_URL}/super-admin/users/${selectedUser._id}/make-main-admin`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            const updated: SearchUserResult = response.data.user;
+            setSelectedUser(updated);
+            setResults((prev) =>
+                prev.map((u) => {
+                    if (u._id === updated._id) return updated;
+                    if (
+                        updated.tenantId?._id &&
+                        u.tenantId?._id === updated.tenantId._id &&
+                        u.isMainAdmin
+                    ) {
+                        return { ...u, isMainAdmin: false };
+                    }
+                    return u;
+                })
+            );
+            toast.success(response.data.message || 'Main Admin restored successfully');
+        } catch (error: unknown) {
+            const err = error as { response?: { data?: { message?: string } } };
+            toast.error(err.response?.data?.message || 'Failed to assign Main Admin');
+        } finally {
+            setPromotingMainAdmin(false);
+        }
+    };
+
     const panelTransition = shouldReduceMotion
         ? { duration: 0 }
         : { type: 'spring' as const, bounce: 0, duration: 0.25 };
@@ -98,10 +147,10 @@ export default function SuperAdminRecoveryPage() {
             {/* Header */}
             <div>
                 <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-primary-text">
-                    Account Recovery
+                    Account &amp; Governance Recovery
                 </h1>
                 <p className="text-sm text-secondary-text mt-1">
-                    Locate any member or cooperative administrator and issue a direct password override.
+                    Locate any member or cooperative administrator to issue a direct password override or restore Main Admin control of an orphaned cooperative.
                 </p>
             </div>
 
@@ -148,9 +197,22 @@ export default function SuperAdminRecoveryPage() {
                                     <FiUser className="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <h2 className="text-base font-semibold text-primary-text">
-                                        {selectedUser.firstName} {selectedUser.lastName}
-                                    </h2>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h2 className="text-base font-semibold text-primary-text">
+                                            {selectedUser.firstName} {selectedUser.lastName}
+                                        </h2>
+                                        {selectedUser.isMainAdmin && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400">
+                                                <FiAward className="w-3 h-3" />
+                                                Main Admin
+                                            </span>
+                                        )}
+                                        {selectedUser.isDeleted && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-500/10 border border-red-500/25 text-red-500">
+                                                Soft-Deleted
+                                            </span>
+                                        )}
+                                    </div>
                                     <p className="text-xs text-secondary-text">
                                         {selectedUser.tenantId?.name || 'Platform Global'} ·{' '}
                                         <span className="uppercase font-medium text-amber-600 dark:text-amber-400">
@@ -209,6 +271,64 @@ export default function SuperAdminRecoveryPage() {
                                 {resetting ? 'Updating Password...' : 'Reset Member Password'}
                             </button>
                         </form>
+
+                        {selectedUser.role !== 'super-admin' && selectedUser.tenantId && (
+                            <div className="pt-5 border-t border-[var(--hairline-border)] space-y-3">
+                                <div className="flex items-start justify-between gap-4">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-primary-text flex items-center gap-1.5">
+                                            <FiAward className="w-4 h-4 text-emerald-500" />
+                                            Cooperative Main Admin Governance
+                                        </h3>
+                                        <p className="text-xs text-secondary-text mt-0.5">
+                                            Restore a locked-out or archived Main Admin, or designate this member as the authoritative Main Admin for{' '}
+                                            <strong className="text-primary-text">
+                                                {selectedUser.tenantId.name}
+                                            </strong>
+                                            .
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {(selectedUser.isDeleted ||
+                                    selectedUser.isActive === false ||
+                                    (selectedUser.isMainAdmin && selectedUser.role !== 'admin')) && (
+                                    <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 flex items-start gap-2.5 text-xs text-red-500">
+                                        <FiAlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                                        <span>
+                                            Governance anomaly detected on this account (demoted or archived). Restoring as Main Admin will reactivate the account and reinstate full admin permissions.
+                                        </span>
+                                    </div>
+                                )}
+
+                                {selectedUser.isManual ? (
+                                    <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+                                        Manual (offline) accounts without digital credentials cannot be assigned as Main Admin.
+                                    </p>
+                                ) : selectedUser.isMainAdmin &&
+                                  selectedUser.role === 'admin' &&
+                                  !selectedUser.isDeleted &&
+                                  selectedUser.isActive !== false ? (
+                                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-2">
+                                        <FiCheckCircle className="w-4 h-4 shrink-0" />
+                                        This account is currently the active Main Admin of{' '}
+                                        {selectedUser.tenantId.name}.
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        disabled={promotingMainAdmin}
+                                        onClick={handleAssignMainAdmin}
+                                        className="w-full py-2.5 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white transition-colors btn-tactile inline-flex items-center justify-center gap-2"
+                                    >
+                                        <FiAward className="w-4 h-4" />
+                                        {promotingMainAdmin
+                                            ? 'Restoring Main Admin...'
+                                            : `Restore / Designate as Main Admin`}
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </motion.div>
                 ) : results.length > 0 ? (
                     <motion.div
@@ -248,7 +368,17 @@ export default function SuperAdminRecoveryPage() {
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-3 shrink-0">
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        {u.isMainAdmin && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400">
+                                                Main Admin
+                                            </span>
+                                        )}
+                                        {u.isDeleted && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-500/10 border border-red-500/25 text-red-500">
+                                                Archived
+                                            </span>
+                                        )}
                                         <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-surface-lighter border border-[var(--hairline-border)] text-secondary-text uppercase">
                                             {u.role}
                                         </span>
