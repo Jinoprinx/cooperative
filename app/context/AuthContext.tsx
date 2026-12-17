@@ -15,12 +15,14 @@ import {
 
 interface User {
   _id: string;
+  id?: string;
   firstName: string;
   lastName: string;
   email: string;
   phoneNumber?: string;
-  role: 'user' | 'admin' | 'super-admin';
+  role: 'user' | 'member' | 'admin' | 'super-admin';
   isMainAdmin?: boolean;
+  authProvider?: 'local' | 'google';
   hasPin?: boolean;
   accountNumber: string;
   accountBalance?: number;
@@ -330,6 +332,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // Combine subdomain and tenantName from the active user session if they are not in /profile payload
         const mergedUser = {
           ...response.data,
+          _id: response.data._id || response.data.id || user?._id,
           subdomain: user?.subdomain || response.data.subdomain,
           tenantName: user?.tenantName || response.data.tenantName,
         };

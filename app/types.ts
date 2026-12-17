@@ -1,5 +1,6 @@
 export type User = {
   _id: string;
+  id?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -15,7 +16,9 @@ export type User = {
     deposits: number;
     capitalMobilization: number;
   };
-  role: 'user' | 'admin' | 'super-admin';
+  role: 'user' | 'member' | 'admin' | 'super-admin';
+  isMainAdmin?: boolean;
+  authProvider?: 'local' | 'google';
   profileImage?: string;
   status: 'pending' | 'active' | 'rejected';
   isManual?: boolean;
@@ -42,6 +45,8 @@ export type Member = {
   };
   phoneNumber: string;
   role?: 'member' | 'admin' | 'super-admin';
+  isMainAdmin?: boolean;
+  isActive?: boolean;
   officerTitle?: string;
   entranceFeePaid?: boolean;
   entranceFeeReceiptNumber?: string;

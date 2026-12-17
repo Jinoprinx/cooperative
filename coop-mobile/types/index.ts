@@ -1,6 +1,7 @@
 // Shared TypeScript types mirrored from the web app
 export interface User {
   _id: string;
+  id?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -9,6 +10,7 @@ export interface User {
   accountBalance: number;
   phoneNumber?: string;
   role: 'member' | 'admin' | 'super-admin';
+  authProvider?: 'local' | 'google';
   isVerified: boolean;
   profileImage?: string;
   profileImageUrl?: string;

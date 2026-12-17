@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { toast } from 'react-hot-toast';
 import {
@@ -16,6 +17,8 @@ import {
   FiCheck,
   FiMail,
   FiAlertTriangle,
+  FiLock,
+  FiAward,
 } from 'react-icons/fi';
 import { useAuth } from '@/app/context/AuthContext';
 import axios from 'axios';
@@ -42,7 +45,9 @@ export default function Members() {
   });
   const [loading, setLoading] = useState(true);
   const [initialLoading, setInitialLoading] = useState(true);
-  const { isMainAdmin } = useAuth();
+  const router = useRouter();
+  const { user, isMainAdmin, updateSession } = useAuth();
+  const currentUserId = String(user?._id || user?.id || '');
 
   const [showSuretyModal, setShowSuretyModal] = useState(false);
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
@@ -68,6 +73,16 @@ export default function Members() {
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<string | null>(null);
+
+  const [memberForAdminToggle, setMemberForAdminToggle] = useState<Member | null>(null);
+  const [togglingAdminRole, setTogglingAdminRole] = useState(false);
+
+  const [memberForOwnershipTransfer, setMemberForOwnershipTransfer] = useState<Member | null>(null);
+  const [transferConfirmPhrase, setTransferConfirmPhrase] = useState('');
+  const [transferPassword, setTransferPassword] = useState('');
+  const [postTransferRole, setPostTransferRole] = useState<'admin' | 'member'>('admin');
+  const [transferringOwnership, setTransferringOwnership] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -130,8 +145,14 @@ export default function Members() {
     }
   };
 
-  const handleDeleteClick = (id: string) => {
-    setMemberToDelete(id);
+  const handleDeleteClick = (member: Member) => {
+    if (member.isMainAdmin || (currentUserId && String(member._id) === currentUserId)) {
+      toast.error(
+        'The Main Admin account cannot be removed. Transfer Main Admin ownership to another active member first.'
+      );
+      return;
+    }
+    setMemberToDelete(member._id);
     setShowDeleteModal(true);
   };
 
@@ -152,8 +173,25 @@ export default function Members() {
     }
   };
 
-  const handleToggleAdmin = async (member: Member) => {
+  const handleRequestToggleAdmin = (member: Member) => {
     if (!isMainAdmin) return;
+    if (member.isMainAdmin || (currentUserId && String(member._id) === currentUserId)) {
+      toast.error(
+        'You cannot remove your own Main Admin role. Use "Transfer Main Admin" on another active member if you wish to hand over leadership.'
+      );
+      return;
+    }
+    if (member.role === 'admin') {
+      // Confirm before revoking an existing admin's privileges
+      setMemberForAdminToggle(member);
+      return;
+    }
+    executeToggleAdmin(member);
+  };
+
+  const executeToggleAdmin = async (member: Member) => {
+    if (!isMainAdmin) return;
+    setTogglingAdminRole(true);
     try {
       const token = localStorage.getItem('token');
       const newRole = member.role === 'admin' ? 'member' : 'admin';
@@ -163,10 +201,111 @@ export default function Members() {
         { headers: { Authorization: `Bearer ${token}` } }
       );
       setMembers(prev => prev.map(m => (m._id === member._id ? { ...m, role: newRole } : m)));
+      setMemberForAdminToggle(null);
       toast.success(response.data.message || `Updated role to ${newRole}.`);
     } catch (error: any) {
       console.error('Error toggling admin role:', error);
       toast.error(error.response?.data?.message || 'Failed to update role.');
+    } finally {
+      setTogglingAdminRole(false);
+    }
+  };
+
+  const handleOpenOwnershipTransfer = (member: Member) => {
+    if (!isMainAdmin) return;
+    if (member.isMainAdmin || (currentUserId && String(member._id) === currentUserId)) return;
+    if (member.isManual) {
+      toast.error(
+        'Switch this member from Manual to Regular Member and elevate them to Admin first before transferring Main Admin ownership.'
+      );
+      return;
+    }
+    if (member.role !== 'admin') {
+      toast.error(
+        'Promote this member to Admin first before transferring Main Admin ownership.'
+      );
+      return;
+    }
+    setMemberForOwnershipTransfer(member);
+    setTransferConfirmPhrase('');
+    setTransferPassword('');
+    setPostTransferRole('admin');
+    setTransferError(null);
+  };
+
+  const handleCloseOwnershipTransfer = () => {
+    if (transferringOwnership) return;
+    setMemberForOwnershipTransfer(null);
+    setTransferConfirmPhrase('');
+    setTransferPassword('');
+    setTransferError(null);
+  };
+
+  const handleConfirmOwnershipTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!memberForOwnershipTransfer || !isMainAdmin) return;
+
+    if (transferConfirmPhrase.trim().toUpperCase() !== 'TRANSFER') {
+      setTransferError('Please type TRANSFER in capital letters to confirm.');
+      return;
+    }
+
+    const requiresLocalPassword = user?.authProvider !== 'google';
+    if (requiresLocalPassword && !transferPassword) {
+      setTransferError('Please enter your current password to authorize this handover.');
+      return;
+    }
+
+    setTransferringOwnership(true);
+    setTransferError(null);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/members/${memberForOwnershipTransfer._id}/transfer-main-admin`,
+        {
+          confirmPhrase: transferConfirmPhrase.trim(),
+          password: transferPassword || undefined,
+          postTransferRole,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+
+      const targetId = memberForOwnershipTransfer._id;
+      const updatedOutgoingUser = response.data.currentUser;
+      const freshToken = response.data.token;
+
+      if (freshToken && updatedOutgoingUser) {
+        updateSession(freshToken, updatedOutgoingUser);
+      }
+
+      setMembers(prev =>
+        prev.map(m => {
+          if (m._id === targetId) {
+            return { ...m, role: 'admin', isMainAdmin: true };
+          }
+          if (currentUserId && String(m._id) === currentUserId) {
+            return { ...m, role: postTransferRole, isMainAdmin: false };
+          }
+          return m;
+        })
+      );
+
+      setMemberForOwnershipTransfer(null);
+      toast.success(
+        response.data.message ||
+          `Main Admin ownership transferred to ${memberForOwnershipTransfer.firstName}.`
+      );
+
+      if (postTransferRole === 'member') {
+        router.push('/dashboard');
+      }
+    } catch (error: any) {
+      console.error('Error transferring Main Admin ownership:', error);
+      setTransferError(
+        error.response?.data?.message || 'Failed to transfer Main Admin ownership.'
+      );
+    } finally {
+      setTransferringOwnership(false);
     }
   };
 
@@ -377,7 +516,17 @@ export default function Members() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--hairline-border)] text-sm">
-              {filteredMembers.map(member => (
+              {filteredMembers.map(member => {
+                const isCurrentUserRow = Boolean(
+                  currentUserId && String(member._id) === currentUserId
+                );
+                const isTargetMainAdmin =
+                  Boolean(member.isMainAdmin) || (isMainAdmin && isCurrentUserRow);
+                const isProtectedRow = isTargetMainAdmin || isCurrentUserRow;
+                const canTransferOwnership =
+                  member.role === 'admin' && !member.isManual && member.status === 'active';
+
+                return (
                 <tr key={member._id} className="hover:bg-surface-lighter/50 transition-colors">
                   <td className="px-6 py-4">
                     <Link
@@ -389,8 +538,15 @@ export default function Members() {
                         {member.lastName[0]}
                       </div>
                       <div className="min-w-0">
-                        <span className="block font-semibold text-primary-text group-hover:text-primary transition-colors truncate">
-                          {member.firstName} {member.lastName}
+                        <span className="flex items-center gap-1.5 font-semibold text-primary-text group-hover:text-primary transition-colors truncate">
+                          <span className="truncate">
+                            {member.firstName} {member.lastName}
+                          </span>
+                          {isCurrentUserRow && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 shrink-0">
+                              You
+                            </span>
+                          )}
                         </span>
                         <span className="text-[11px] text-tertiary-text">View payment ledger</span>
                       </div>
@@ -413,12 +569,19 @@ export default function Members() {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {member.role === 'admin' || member.role === 'super-admin' ? (
+                    {member.role === 'admin' || member.role === 'super-admin' || isTargetMainAdmin ? (
                       <div className="flex flex-col gap-1">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border bg-purple-500/10 border-purple-500/20 text-purple-600 dark:text-purple-400 w-fit">
-                          <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                          {member.role}
-                        </span>
+                        {isTargetMainAdmin ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400 w-fit">
+                            <FiAward className="h-3 w-3" />
+                            Main Admin
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border bg-purple-500/10 border-purple-500/20 text-purple-600 dark:text-purple-400 w-fit">
+                            <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                            {member.role}
+                          </span>
+                        )}
                         {member.officerTitle && member.officerTitle !== 'none' && (
                           <span className="text-[10px] font-semibold text-primary">
                             {formatOfficerTitle(member.officerTitle)}
@@ -477,7 +640,7 @@ export default function Members() {
                     )}
                   </td>
                   <td className="px-6 py-4 text-right whitespace-nowrap">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleViewSuretyHistory(member)}
@@ -488,38 +651,71 @@ export default function Members() {
                         <FiClock className="h-4 w-4" />
                       </button>
                       {isMainAdmin && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleAdmin(member)}
-                            className={`btn-tactile w-8 h-8 flex items-center justify-center rounded-lg border transition-colors ${member.role === 'admin'
-                                ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white'
-                                : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white'
+                        isProtectedRow ? (
+                          <span
+                            title="Main Admin role is protected against self-demotion or deletion. Use 'Transfer Main Admin' on another active member to hand over ownership."
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-surface-lighter border border-[var(--hairline-border)] text-[11px] font-semibold text-tertiary-text select-none"
+                          >
+                            <FiLock className="h-3.5 w-3.5" />
+                            Protected
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleRequestToggleAdmin(member)}
+                              className={`btn-tactile w-8 h-8 flex items-center justify-center rounded-lg border transition-colors ${member.role === 'admin'
+                                  ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white'
+                                  : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white'
+                                }`}
+                              title={
+                                member.role === 'admin' ? 'Remove Admin Role' : 'Make Admin'
+                              }
+                              aria-label={
+                                member.role === 'admin' ? 'Remove Admin Role' : 'Make Admin'
+                              }
+                            >
+                              <FiShield className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!canTransferOwnership}
+                              onClick={() => canTransferOwnership && handleOpenOwnershipTransfer(member)}
+                              className={`w-8 h-8 flex items-center justify-center rounded-lg border transition-colors ${
+                                canTransferOwnership
+                                  ? 'btn-tactile bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white cursor-pointer'
+                                  : 'bg-surface-lighter border-[var(--hairline-border)] text-tertiary-text opacity-40 cursor-not-allowed'
                               }`}
-                            title={
-                              member.role === 'admin' ? 'Remove Admin Role' : 'Make Admin'
-                            }
-                            aria-label={
-                              member.role === 'admin' ? 'Remove Admin Role' : 'Make Admin'
-                            }
-                          >
-                            <FiShield className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteClick(member._id)}
-                            className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-colors"
-                            title="Delete Member"
-                            aria-label="Delete Member"
-                          >
-                            <FiTrash2 className="h-4 w-4" />
-                          </button>
-                        </>
+                              title={
+                                canTransferOwnership
+                                  ? 'Transfer Main Admin Ownership'
+                                  : 'Elevate this member to Admin first to transfer Main Admin ownership'
+                              }
+                              aria-label={
+                                canTransferOwnership
+                                  ? 'Transfer Main Admin Ownership'
+                                  : 'Transfer Main Admin Ownership (requires Admin role)'
+                              }
+                            >
+                              <FiAward className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteClick(member)}
+                              className="btn-tactile w-8 h-8 flex items-center justify-center rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-colors"
+                              title="Delete Member"
+                              aria-label="Delete Member"
+                            >
+                              <FiTrash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )
                       )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -937,6 +1133,183 @@ export default function Members() {
                   Done
                 </button>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Confirm Revoke Co-Admin Role Modal */}
+      <AnimatePresence>
+        {memberForAdminToggle && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+              onClick={() => !togglingAdminRole && setMemberForAdminToggle(null)}
+            />
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={modalTransition}
+              className="relative surface-card !border-amber-500/25 p-6 w-full max-w-sm text-center shadow-2xl"
+            >
+              <div className="w-12 h-12 bg-amber-500/10 rounded-2xl flex items-center justify-center text-amber-500 mx-auto mb-4 border border-amber-500/20">
+                <FiShield className="h-5 w-5" />
+              </div>
+              <h3 className="font-display text-lg font-bold text-primary-text mb-1.5">
+                Remove Admin Access?
+              </h3>
+              <p className="text-xs text-secondary-text mb-6 leading-relaxed">
+                <strong className="text-primary-text">
+                  {memberForAdminToggle.firstName} {memberForAdminToggle.lastName}
+                </strong>{' '}
+                will return to standard member permissions and will no longer have access to the
+                admin dashboard.
+              </p>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  disabled={togglingAdminRole}
+                  onClick={() => setMemberForAdminToggle(null)}
+                  className="flex-1 btn-tactile py-2.5 rounded-xl bg-surface-lighter border border-[var(--hairline-border)] text-xs font-semibold text-primary-text disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={togglingAdminRole}
+                  onClick={() => executeToggleAdmin(memberForAdminToggle)}
+                  className="flex-1 btn-tactile py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold disabled:opacity-50"
+                >
+                  {togglingAdminRole ? 'Updating…' : 'Remove Admin'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Transfer Main Admin Ownership Modal */}
+      <AnimatePresence>
+        {memberForOwnershipTransfer && (
+          <div className="fixed inset-0 z-[205] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+              onClick={handleCloseOwnershipTransfer}
+            />
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={modalTransition}
+              className="relative surface-card !border-emerald-500/25 p-6 sm:p-7 w-full max-w-md shadow-2xl"
+            >
+              <div className="w-12 h-12 bg-emerald-500/10 rounded-2xl flex items-center justify-center text-emerald-500 mx-auto mb-4 border border-emerald-500/20">
+                <FiAward className="h-5 w-5" />
+              </div>
+
+              <div className="text-center mb-5">
+                <span className="text-emerald-600 dark:text-emerald-400 text-xs font-semibold block mb-1">
+                  Cooperative Governance Handover
+                </span>
+                <h3 className="font-display text-lg font-bold text-primary-text">
+                  Transfer Main Admin Ownership
+                </h3>
+                <p className="text-xs text-secondary-text mt-1">
+                  New Main Admin:{' '}
+                  <strong className="text-primary-text">
+                    {memberForOwnershipTransfer.firstName} {memberForOwnershipTransfer.lastName}
+                  </strong>
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3.5 mb-4 flex items-start gap-2.5">
+                <FiAlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                <p className="text-xs text-secondary-text leading-relaxed">
+                  Transferring Main Admin ownership grants{' '}
+                  <strong className="text-primary-text">
+                    {memberForOwnershipTransfer.firstName}
+                  </strong>{' '}
+                  exclusive authority to manage administrators, assign officer titles, and control
+                  cooperative governance. Only the new Main Admin can transfer ownership back.
+                </p>
+              </div>
+
+              <form onSubmit={handleConfirmOwnershipTransfer} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-secondary-text">
+                    Your Role After Handover
+                  </label>
+                  <select
+                    value={postTransferRole}
+                    onChange={e => setPostTransferRole(e.target.value as 'admin' | 'member')}
+                    className="input-apple text-xs"
+                  >
+                    <option value="admin">Remain as Co-Admin (Recommended)</option>
+                    <option value="member">Step down completely to Regular Member</option>
+                  </select>
+                </div>
+
+                {user?.authProvider !== 'google' && (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-secondary-text">
+                      Confirm Your Current Password
+                    </label>
+                    <input
+                      type="password"
+                      placeholder="Enter your password"
+                      value={transferPassword}
+                      onChange={e => setTransferPassword(e.target.value)}
+                      className="input-apple text-xs"
+                      required
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-secondary-text">
+                    Type <span className="font-mono text-primary-text">TRANSFER</span> to confirm
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="TRANSFER"
+                    value={transferConfirmPhrase}
+                    onChange={e => setTransferConfirmPhrase(e.target.value)}
+                    className="input-apple font-mono text-xs uppercase tracking-wider"
+                    required
+                  />
+                </div>
+
+                {transferError && (
+                  <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs font-medium text-red-500 text-center">
+                    {transferError}
+                  </div>
+                )}
+
+                <div className="flex gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={transferringOwnership}
+                    onClick={handleCloseOwnershipTransfer}
+                    className="flex-1 btn-tactile py-2.5 rounded-xl bg-surface-lighter border border-[var(--hairline-border)] text-xs font-semibold text-primary-text disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={transferringOwnership}
+                    className="flex-[1.4] btn-tactile py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {transferringOwnership ? 'Transferring…' : 'Transfer Ownership'}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

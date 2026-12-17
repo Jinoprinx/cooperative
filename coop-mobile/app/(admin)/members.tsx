@@ -31,6 +31,12 @@ export default function Members() {
   const [isSuretyHistoryVisible, setIsSuretyHistoryVisible] = useState(false);
   const [memberSuretyHistory, setMemberSuretyHistory] = useState<any[]>([]);
   const [isLoadingSurety, setIsLoadingSurety] = useState(false);
+  const [isTransferModalVisible, setIsTransferModalVisible] = useState(false);
+  const [transferTarget, setTransferTarget] = useState<User | null>(null);
+  const [transferPassword, setTransferPassword] = useState('');
+  const [transferConfirmPhrase, setTransferConfirmPhrase] = useState('');
+  const [postTransferRole, setPostTransferRole] = useState<'admin' | 'member'>('admin');
+  const [isTransferring, setIsTransferring] = useState(false);
   const [paymentData, setPaymentData] = useState({
     amount: '',
     purpose: 'deposit' as 'deposit' | 'loan_repayment',
@@ -55,7 +61,8 @@ export default function Members() {
 
   const { initialTab } = useLocalSearchParams<{ initialTab: Tab }>();
   const router = useRouter();
-  const { isMainAdmin } = useAuth();
+  const { user, isMainAdmin, refreshUser } = useAuth();
+  const currentUserId = String(user?._id || user?.id || '');
 
   useEffect(() => {
     if (initialTab) {
@@ -147,8 +154,7 @@ export default function Members() {
     },
   });
 
-  const handleToggleAdmin = async (member: User) => {
-    if (!isMainAdmin) return;
+  const executeToggleAdmin = async (member: User) => {
     try {
       const newRole = member.role === 'admin' ? 'member' : 'admin';
       await api.put(`/admin/members/${member._id}`, { isAdmin: newRole === 'admin' });
@@ -156,6 +162,91 @@ export default function Members() {
       Alert.alert('Success', `Role updated to ${newRole}`);
     } catch (err: any) {
       Alert.alert('Error', err.response?.data?.message || 'Failed to update role');
+    }
+  };
+
+  const handleToggleAdmin = async (member: User) => {
+    if (!isMainAdmin) return;
+    if (member.isMainAdmin || (currentUserId && String(member._id) === currentUserId)) {
+      Alert.alert(
+        'Protected Role',
+        'You cannot remove your own Main Admin role. Transfer Main Admin ownership to another active member first.'
+      );
+      return;
+    }
+    if (member.role === 'admin') {
+      Alert.alert(
+        'Remove Admin Role',
+        `Remove admin privileges from ${member.firstName} ${member.lastName}?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Remove Admin',
+            style: 'destructive',
+            onPress: () => executeToggleAdmin(member),
+          },
+        ]
+      );
+      return;
+    }
+    await executeToggleAdmin(member);
+  };
+
+  const handleOpenOwnershipTransfer = (member: User) => {
+    if (!isMainAdmin) return;
+    if (member.isMainAdmin || (currentUserId && String(member._id) === currentUserId)) return;
+    if (member.isManual) {
+      Alert.alert(
+        'Manual Account',
+        'Cannot transfer Main Admin ownership to a Manual (offline) member. Switch them to a Regular Member and elevate them to Admin first.'
+      );
+      return;
+    }
+    if (member.role !== 'admin') {
+      Alert.alert(
+        'Admin Role Required',
+        'Promote this member to Admin first before transferring Main Admin ownership.'
+      );
+      return;
+    }
+    setTransferTarget(member);
+    setTransferPassword('');
+    setTransferConfirmPhrase('');
+    setPostTransferRole('admin');
+    setIsTransferModalVisible(true);
+  };
+
+  const handleConfirmOwnershipTransfer = async () => {
+    if (!transferTarget || !isMainAdmin) return;
+    if (transferConfirmPhrase.trim().toUpperCase() !== 'TRANSFER') {
+      Alert.alert('Confirmation Required', 'Please type TRANSFER to confirm ownership handover.');
+      return;
+    }
+    if (user?.authProvider !== 'google' && !transferPassword) {
+      Alert.alert('Password Required', 'Please enter your current password to authorize this transfer.');
+      return;
+    }
+    setIsTransferring(true);
+    try {
+      const res = await api.post(`/admin/members/${transferTarget._id}/transfer-main-admin`, {
+        confirmPhrase: transferConfirmPhrase.trim(),
+        password: transferPassword || undefined,
+        postTransferRole,
+      });
+      setIsTransferModalVisible(false);
+      setTransferTarget(null);
+      setTransferPassword('');
+      setTransferConfirmPhrase('');
+      await refreshUser();
+      queryClient.invalidateQueries({ queryKey: ['admin-members'] });
+      Alert.alert(
+        'Ownership Transferred',
+        res.data?.message || 'Main Admin ownership transferred successfully.'
+      );
+    } catch (err: any) {
+      Alert.alert('Transfer Failed', err.response?.data?.message || 'Failed to transfer Main Admin ownership');
+    } finally {
+      setIsTransferring(false);
     }
   };
 
@@ -176,6 +267,13 @@ export default function Members() {
 
   const handleDeleteMember = async (member: User) => {
     if (!isMainAdmin) return;
+    if (member.isMainAdmin || (currentUserId && String(member._id) === currentUserId)) {
+      Alert.alert(
+        'Protected Account',
+        'The Main Admin account cannot be removed. Transfer Main Admin ownership to another active member first.'
+      );
+      return;
+    }
     Alert.alert(
       'Delete Member',
       `Are you sure you want to permanently remove ${member.firstName} ${member.lastName}?`,
@@ -399,7 +497,17 @@ export default function Members() {
           <RefreshControl refreshing={isLoading} onRefresh={onRefresh} tintColor={primaryColor} />
         }
       >
-        {currentData?.map((memberItem, idx) => (
+        {currentData?.map((memberItem, idx) => {
+          const isCurrentUserRow = Boolean(
+            currentUserId && String(memberItem._id) === currentUserId
+          );
+          const isTargetMainAdmin =
+            Boolean(memberItem.isMainAdmin) || (isMainAdmin && isCurrentUserRow);
+          const isProtectedRow = isTargetMainAdmin || isCurrentUserRow;
+          const canTransferOwnership =
+            memberItem.role === 'admin' && !memberItem.isManual;
+
+          return (
           <Animated.View
             key={memberItem._id}
             entering={
@@ -431,6 +539,11 @@ export default function Members() {
                     <Text className="text-foreground font-semibold text-base" numberOfLines={1}>
                       {memberItem.firstName} {memberItem.lastName}
                     </Text>
+                    {isCurrentUserRow && (
+                      <View className="bg-primary/15 border border-primary/25 px-1.5 py-0.5 rounded-md">
+                        <Text className="text-primary text-[10px] font-bold">You</Text>
+                      </View>
+                    )}
                     {memberItem.isManual && (
                       <View className="bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
                         <Text className="text-amber-500 text-[10px] font-semibold">Manual</Text>
@@ -441,11 +554,18 @@ export default function Members() {
                     {memberItem.email || memberItem.phoneNumber}
                   </Text>
                 </View>
-                {memberItem.role === 'admin' && (
+                {isTargetMainAdmin ? (
+                  <View className="bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/25 flex-row items-center">
+                    <MaterialCommunityIcons name="crown-outline" size={12} color="#10b981" />
+                    <Text className="text-emerald-500 text-[11px] font-semibold ml-1">
+                      Main Admin
+                    </Text>
+                  </View>
+                ) : memberItem.role === 'admin' ? (
                   <View className="bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-500/20">
                     <Text className="text-purple-400 text-[11px] font-semibold">Admin</Text>
                   </View>
-                )}
+                ) : null}
               </ScalePressable>
 
               {activeTab === 'active' ? (
@@ -459,30 +579,58 @@ export default function Members() {
                       {formatCurrency(memberItem.accountBalance)}
                     </Text>
                   </View>
-                  <View className="flex-row gap-2">
+                  <View className="flex-row items-center gap-2">
                     {isMainAdmin && (
-                      <>
-                        <ScalePressable
-                          onPress={() => handleToggleAdmin(memberItem)}
-                          className="bg-purple-500/10 p-2.5 rounded-xl border border-purple-500/20"
-                        >
+                      isProtectedRow ? (
+                        <View className="bg-foreground/5 px-2.5 py-2 rounded-xl border border-border flex-row items-center">
                           <MaterialCommunityIcons
-                            name="shield-account-variant"
-                            size={18}
-                            color="#c084fc"
+                            name="lock-outline"
+                            size={14}
+                            color={mutedIconColor}
                           />
-                        </ScalePressable>
-                        <ScalePressable
-                          onPress={() => handleDeleteMember(memberItem)}
-                          className="bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20"
-                        >
-                          <MaterialCommunityIcons
-                            name="trash-can-outline"
-                            size={18}
-                            color="#fb7185"
-                          />
-                        </ScalePressable>
-                      </>
+                          <Text className="text-foreground/50 text-[11px] font-semibold ml-1">
+                            Protected
+                          </Text>
+                        </View>
+                      ) : (
+                        <>
+                          <ScalePressable
+                            onPress={() => handleToggleAdmin(memberItem)}
+                            className="bg-purple-500/10 p-2.5 rounded-xl border border-purple-500/20"
+                          >
+                            <MaterialCommunityIcons
+                              name="shield-account-variant"
+                              size={18}
+                              color="#c084fc"
+                            />
+                          </ScalePressable>
+                          <ScalePressable
+                            disabled={!canTransferOwnership}
+                            onPress={() => canTransferOwnership && handleOpenOwnershipTransfer(memberItem)}
+                            className={
+                              canTransferOwnership
+                                ? 'bg-emerald-500/10 p-2.5 rounded-xl border border-emerald-500/25'
+                                : 'bg-foreground/5 p-2.5 rounded-xl border border-border opacity-35'
+                            }
+                          >
+                            <MaterialCommunityIcons
+                              name="crown-outline"
+                              size={18}
+                              color={canTransferOwnership ? '#10b981' : mutedIconColor}
+                            />
+                          </ScalePressable>
+                          <ScalePressable
+                            onPress={() => handleDeleteMember(memberItem)}
+                            className="bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/20"
+                          >
+                            <MaterialCommunityIcons
+                              name="trash-can-outline"
+                              size={18}
+                              color="#fb7185"
+                            />
+                          </ScalePressable>
+                        </>
+                      )
                     )}
                     <ScalePressable
                       onPress={() => {
@@ -517,7 +665,8 @@ export default function Members() {
               )}
             </View>
           </Animated.View>
-        ))}
+          );
+        })}
 
         {currentData?.length === 0 && !isLoading && (
           <View className="py-20 items-center">
@@ -1063,6 +1212,96 @@ export default function Members() {
                 disabled={!paymentData.amount || !paymentData.receiptImage}
                 isLoading={recordPaymentMutation.isPending}
                 onPress={() => recordPaymentMutation.mutate(paymentData)}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Transfer Main Admin Ownership Modal */}
+      <Modal
+        visible={isTransferModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => !isTransferring && setIsTransferModalVisible(false)}
+      >
+        <View className="flex-1 justify-end bg-black/70">
+          <View className="bg-surface rounded-t-3xl p-6 pb-10 border-t border-border">
+            <View className="w-10 h-1 bg-foreground/20 rounded-full self-center mb-5" />
+
+            <Text className="text-foreground font-bold text-xl mb-1">
+              Transfer Main Admin
+            </Text>
+            <Text className="text-foreground/60 text-xs mb-4">
+              Hand over Main Admin authority to {transferTarget?.firstName}{' '}
+              {transferTarget?.lastName}. Only the new Main Admin can transfer ownership back.
+            </Text>
+
+            <Text className="text-foreground/60 text-xs font-semibold mb-2">
+              Your Role After Handover
+            </Text>
+            <View className="flex-row bg-foreground/5 p-1 rounded-xl mb-4">
+              <ScalePressable
+                onPress={() => setPostTransferRole('admin')}
+                className={`flex-1 py-2.5 rounded-lg items-center ${
+                  postTransferRole === 'admin' ? 'bg-primary' : ''
+                }`}
+              >
+                <Text
+                  className={`font-semibold text-xs ${
+                    postTransferRole === 'admin' ? 'text-white' : 'text-foreground/60'
+                  }`}
+                >
+                  Remain Co-Admin
+                </Text>
+              </ScalePressable>
+              <ScalePressable
+                onPress={() => setPostTransferRole('member')}
+                className={`flex-1 py-2.5 rounded-lg items-center ${
+                  postTransferRole === 'member' ? 'bg-primary' : ''
+                }`}
+              >
+                <Text
+                  className={`font-semibold text-xs ${
+                    postTransferRole === 'member' ? 'text-white' : 'text-foreground/60'
+                  }`}
+                >
+                  Step Down to Member
+                </Text>
+              </ScalePressable>
+            </View>
+
+            {user?.authProvider !== 'google' && (
+              <Input
+                label="Your Current Password"
+                placeholder="Enter password"
+                secureTextEntry
+                value={transferPassword}
+                onChangeText={setTransferPassword}
+              />
+            )}
+
+            <Input
+              label="Type TRANSFER to Confirm"
+              placeholder="TRANSFER"
+              autoCapitalize="characters"
+              value={transferConfirmPhrase}
+              onChangeText={setTransferConfirmPhrase}
+            />
+
+            <View className="flex-row gap-3 mt-4">
+              <Button
+                title="Cancel"
+                variant="outline"
+                className="flex-1"
+                disabled={isTransferring}
+                onPress={() => setIsTransferModalVisible(false)}
+              />
+              <Button
+                title="Transfer"
+                className="flex-1"
+                isLoading={isTransferring}
+                onPress={handleConfirmOwnershipTransfer}
               />
             </View>
           </View>
