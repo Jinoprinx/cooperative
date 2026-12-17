@@ -217,9 +217,8 @@ function VerifyEmailContent() {
               type="button"
               onClick={handleResend}
               disabled={timer > 0 || resending}
-              className={`text-primary font-semibold hover:underline btn-tactile tabular-nums ${
-                timer > 0 ? 'opacity-50 cursor-not-allowed' : ''
-              }`}
+              className={`text-primary font-semibold hover:underline btn-tactile tabular-nums ${timer > 0 ? 'opacity-50 cursor-not-allowed' : ''
+                }`}
             >
               {resending ? 'Resending...' : timer > 0 ? `Resend in ${timer}s` : 'Resend Code'}
             </button>

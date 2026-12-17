@@ -119,16 +119,18 @@ export default function DashboardLayout({
 
   useEffect(() => {
     if (!loading && !isAuthenticated) {
-      router.push('/auth/login');
+      router.replace('/auth/login');
     }
   }, [loading, isAuthenticated, router]);
 
-  if (loading) {
+  if (loading || !isAuthenticated) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
           <div className="w-7 h-7 border-2 border-primary/25 border-t-primary rounded-full animate-spin" />
-          <p className="text-secondary-text text-xs font-medium">Loading workspace...</p>
+          <p className="text-secondary-text text-xs font-medium">
+            {loading ? 'Loading workspace...' : 'Redirecting to sign in...'}
+          </p>
         </div>
       </div>
     );

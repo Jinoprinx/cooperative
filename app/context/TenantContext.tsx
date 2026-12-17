@@ -25,6 +25,13 @@ interface TenantSettings {
             name?: string;
         };
     };
+    accounting?: {
+        fiscalYearStartMonth?: number;
+        entranceFeeAmount?: number;
+        statutoryReserveRate?: number;
+        educationFundRate?: number;
+        agmNumberCounter?: number;
+    };
 }
 
 interface Tenant {

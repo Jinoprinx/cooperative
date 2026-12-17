@@ -21,6 +21,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import axios from 'axios';
 import { Member } from '@/app/types';
 import Link from 'next/link';
+import { OFFICER_TITLES, formatOfficerTitle } from '@/app/lib/accountingApi';
 
 export default function Members() {
   const shouldReduceMotion = useReducedMotion();
@@ -124,7 +125,7 @@ export default function Members() {
       console.error('Error adding member:', error);
       toast.error(
         error.response?.data?.message ||
-          'Failed to enrol member. Please check your connection and try again.'
+        'Failed to enrol member. Please check your connection and try again.'
       );
     }
   };
@@ -166,6 +167,28 @@ export default function Members() {
     } catch (error: any) {
       console.error('Error toggling admin role:', error);
       toast.error(error.response?.data?.message || 'Failed to update role.');
+    }
+  };
+
+  const handleAssignOfficerTitle = async (member: Member, officerTitle: string) => {
+    if (!isMainAdmin) return;
+    try {
+      const token = localStorage.getItem('token');
+      await axios.put(
+        `${process.env.NEXT_PUBLIC_API_URL}/admin/members/${member._id}`,
+        { officerTitle },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setMembers(prev =>
+        prev.map(m => (m._id === member._id ? { ...m, officerTitle } : m))
+      );
+      toast.success(
+        officerTitle === 'none'
+          ? 'Officer title cleared'
+          : `Assigned ${formatOfficerTitle(officerTitle)}`
+      );
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update officer title');
     }
   };
 
@@ -338,9 +361,8 @@ export default function Members() {
 
       {/* Directory Table */}
       <div
-        className={`surface-card overflow-hidden transition-opacity duration-200 ${
-          loading ? 'opacity-60 pointer-events-none' : ''
-        }`}
+        className={`surface-card overflow-hidden transition-opacity duration-200 ${loading ? 'opacity-60 pointer-events-none' : ''
+          }`}
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
@@ -392,10 +414,31 @@ export default function Members() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     {member.role === 'admin' || member.role === 'super-admin' ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border bg-purple-500/10 border-purple-500/20 text-purple-600 dark:text-purple-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
-                        {member.role}
-                      </span>
+                      <div className="flex flex-col gap-1">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border bg-purple-500/10 border-purple-500/20 text-purple-600 dark:text-purple-400 w-fit">
+                          <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                          {member.role}
+                        </span>
+                        {member.officerTitle && member.officerTitle !== 'none' && (
+                          <span className="text-[10px] font-semibold text-primary">
+                            {formatOfficerTitle(member.officerTitle)}
+                          </span>
+                        )}
+                        {isMainAdmin && (
+                          <select
+                            value={member.officerTitle || 'none'}
+                            onChange={(e) => handleAssignOfficerTitle(member, e.target.value)}
+                            aria-label="Assign officer title"
+                            className="mt-1 rounded-lg bg-surface-lighter border border-[var(--hairline-border)] px-2 py-1 text-[11px] text-primary-text"
+                          >
+                            {OFFICER_TITLES.map((t) => (
+                              <option key={t.value} value={t.value}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
                     ) : isMainAdmin ? (
                       <button
                         type="button"
@@ -405,16 +448,14 @@ export default function Members() {
                             ? 'Click to switch back to Regular Member'
                             : 'Click to switch to Manual Member'
                         }
-                        className={`btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-                          member.isManual
+                        className={`btn-tactile inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${member.isManual
                             ? 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
                             : 'bg-surface-lighter border-[var(--hairline-border)] text-secondary-text hover:border-primary/50 hover:text-primary'
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            member.isManual ? 'bg-amber-500' : 'bg-emerald-500'
-                          }`}
+                          className={`w-1.5 h-1.5 rounded-full ${member.isManual ? 'bg-amber-500' : 'bg-emerald-500'
+                            }`}
                         />
                         <span>{member.isManual ? 'Manual' : 'Member'}</span>
                         <FiRepeat className="h-3 w-3 opacity-70" />
@@ -422,16 +463,14 @@ export default function Members() {
                     ) : (
                       <span
                         title="Only the Main Admin can change member access role"
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          member.isManual
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${member.isManual
                             ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
                             : 'bg-surface-lighter border-[var(--hairline-border)] text-secondary-text'
-                        }`}
+                          }`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            member.isManual ? 'bg-amber-500' : 'bg-emerald-500'
-                          }`}
+                          className={`w-1.5 h-1.5 rounded-full ${member.isManual ? 'bg-amber-500' : 'bg-emerald-500'
+                            }`}
                         />
                         {member.isManual ? 'Manual' : 'Member'}
                       </span>
@@ -453,11 +492,10 @@ export default function Members() {
                           <button
                             type="button"
                             onClick={() => handleToggleAdmin(member)}
-                            className={`btn-tactile w-8 h-8 flex items-center justify-center rounded-lg border transition-colors ${
-                              member.role === 'admin'
+                            className={`btn-tactile w-8 h-8 flex items-center justify-center rounded-lg border transition-colors ${member.role === 'admin'
                                 ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white'
                                 : 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white'
-                            }`}
+                              }`}
                             title={
                               member.role === 'admin' ? 'Remove Admin Role' : 'Make Admin'
                             }
@@ -706,21 +744,19 @@ export default function Members() {
 
               <div className="flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-surface-lighter border border-[var(--hairline-border)] mb-4">
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                    memberForAccessChange.isManual
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${memberForAccessChange.isManual
                       ? 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400'
                       : 'bg-surface border-[var(--hairline-border)] text-secondary-text'
-                  }`}
+                    }`}
                 >
                   {memberForAccessChange.isManual ? 'Manual' : 'Member'}
                 </span>
                 <span className="text-tertiary-text text-xs">→</span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                    !memberForAccessChange.isManual
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${!memberForAccessChange.isManual
                       ? 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400'
                       : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
-                  }`}
+                    }`}
                 >
                   {!memberForAccessChange.isManual ? 'Manual Member' : 'Regular Member'}
                 </span>
@@ -803,11 +839,10 @@ export default function Members() {
                 <p className="text-xs text-secondary-text mt-1">
                   {issuedCredentials.memberName} is now a{' '}
                   <span
-                    className={`font-semibold ${
-                      issuedCredentials.isManual
+                    className={`font-semibold ${issuedCredentials.isManual
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-emerald-600 dark:text-emerald-400'
-                    }`}
+                      }`}
                   >
                     {issuedCredentials.newAccessRole}
                   </span>
@@ -857,11 +892,10 @@ export default function Members() {
               </div>
 
               <div
-                className={`flex items-start gap-2.5 p-3.5 rounded-xl border mb-4 text-xs leading-relaxed ${
-                  issuedCredentials.emailSent
+                className={`flex items-start gap-2.5 p-3.5 rounded-xl border mb-4 text-xs leading-relaxed ${issuedCredentials.emailSent
                     ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                     : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
-                }`}
+                  }`}
               >
                 <FiMail className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>
@@ -1044,11 +1078,10 @@ export default function Members() {
                           >
                             <td className="px-5 py-3.5 whitespace-nowrap">
                               <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                  isApplicant
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${isApplicant
                                     ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
                                     : 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20'
-                                }`}
+                                  }`}
                               >
                                 {isApplicant ? 'Applicant' : 'Surety'}
                               </span>
@@ -1062,13 +1095,13 @@ export default function Members() {
                                   <span className="font-medium">
                                     {item.sureties && item.sureties.length > 0
                                       ? item.sureties
-                                          .map((s: any) => {
-                                            const name = s.user
-                                              ? `${s.user.firstName} ${s.user.lastName}`
-                                              : 'Unknown member';
-                                            return `${name} (${s.status})`;
-                                          })
-                                          .join(', ')
+                                        .map((s: any) => {
+                                          const name = s.user
+                                            ? `${s.user.firstName} ${s.user.lastName}`
+                                            : 'Unknown member';
+                                          return `${name} (${s.status})`;
+                                        })
+                                        .join(', ')
                                       : 'No sureties'}
                                   </span>
                                 </div>
@@ -1091,25 +1124,23 @@ export default function Members() {
                             <td className="px-5 py-3.5 whitespace-nowrap">
                               {isApplicant ? (
                                 <span
-                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                    approvedCount === totalCount
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${approvedCount === totalCount
                                       ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                                       : hasRejected
-                                      ? 'bg-red-500/10 border-red-500/20 text-red-500'
-                                      : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
-                                  }`}
+                                        ? 'bg-red-500/10 border-red-500/20 text-red-500'
+                                        : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
+                                    }`}
                                 >
                                   {approvedCount}/{totalCount} Approved
                                 </span>
                               ) : (
                                 <span
-                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border ${
-                                    suretyStatus === 'approved'
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border ${suretyStatus === 'approved'
                                       ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                                       : suretyStatus === 'rejected'
-                                      ? 'bg-red-500/10 border-red-500/20 text-red-500'
-                                      : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
-                                  }`}
+                                        ? 'bg-red-500/10 border-red-500/20 text-red-500'
+                                        : 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400'
+                                    }`}
                                 >
                                   {suretyStatus}
                                 </span>

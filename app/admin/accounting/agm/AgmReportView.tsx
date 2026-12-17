@@ -11,7 +11,9 @@ import {
   FiTrendingUp,
   FiUserPlus,
   FiUsers,
+  FiCheckCircle,
 } from 'react-icons/fi';
+import { formatKobo, formatOfficerTitle } from '@/app/lib/accountingApi';
 
 interface AgmReportViewProps {
   data: any;
@@ -21,6 +23,12 @@ interface AgmReportViewProps {
   formatCurrency: (n: number) => string;
   onPrint: () => void;
   onExportCSV: () => void;
+  onDownloadPdf?: () => void;
+  onDownloadXlsx?: () => void;
+  exportingFormat?: 'pdf' | 'xlsx' | null;
+  onPostDividends?: () => void;
+  postingDividends?: boolean;
+  isMainAdmin?: boolean;
 }
 
 export default function AgmReportView({
@@ -31,6 +39,12 @@ export default function AgmReportView({
   formatCurrency,
   onPrint,
   onExportCSV,
+  onDownloadPdf,
+  onDownloadXlsx,
+  exportingFormat,
+  onPostDividends,
+  postingDividends,
+  isMainAdmin,
 }: AgmReportViewProps) {
   return (
     <div className="space-y-10">
@@ -61,21 +75,61 @@ export default function AgmReportView({
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto no-print">
+          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto no-print">
+            {onDownloadPdf && (
+              <button
+                type="button"
+                onClick={onDownloadPdf}
+                disabled={exportingFormat !== null}
+                className="btn-primary btn-tactile !rounded-xl flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold disabled:opacity-50"
+              >
+                <FiDownload className="h-4 w-4" />
+                {exportingFormat === 'pdf' ? 'Building PDF…' : 'One-Click PDF Booklet'}
+              </button>
+            )}
+            {onDownloadXlsx && (
+              <button
+                type="button"
+                onClick={onDownloadXlsx}
+                disabled={exportingFormat !== null}
+                className="btn-tactile flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                <FiDownload className="h-4 w-4" />
+                {exportingFormat === 'xlsx' ? 'Exporting…' : 'Excel Workbook'}
+              </button>
+            )}
             <button
               type="button"
               onClick={onPrint}
-              className="btn-primary btn-tactile !rounded-xl flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold"
+              className="btn-tactile flex items-center justify-center gap-2 bg-surface-lighter border border-[var(--hairline-border)] text-primary-text px-4 py-2.5 rounded-xl text-xs font-semibold"
             >
-              <FiPrinter className="h-4 w-4" /> Print Booklet
+              <FiPrinter className="h-4 w-4" /> Print
             </button>
             <button
               type="button"
               onClick={onExportCSV}
-              className="btn-tactile flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-xl text-xs font-semibold transition-colors"
+              className="btn-tactile flex items-center justify-center gap-2 bg-surface-lighter border border-[var(--hairline-border)] text-primary-text px-4 py-2.5 rounded-xl text-xs font-semibold"
             >
-              <FiDownload className="h-4 w-4" /> Export CSV
+              <FiDownload className="h-4 w-4" /> CSV
             </button>
+            {data.agmPack?.dividendsPosted ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold">
+                <FiCheckCircle className="h-4 w-4" /> FY Closed &amp; Dividends Posted
+              </span>
+            ) : (
+              isMainAdmin &&
+              onPostDividends && (
+                <button
+                  type="button"
+                  onClick={onPostDividends}
+                  disabled={postingDividends}
+                  className="btn-tactile flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  <FiAward className="h-4 w-4" />
+                  {postingDividends ? 'Posting…' : 'Post Dividends & Close FY'}
+                </button>
+              )
+            )}
           </div>
         </div>
 
@@ -100,7 +154,11 @@ export default function AgmReportView({
                   </p>
                 </div>
                 <span className="text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 rounded-full border border-emerald-500/20 shrink-0">
-                  {officer.isMainAdmin ? 'Main Admin' : 'Admin'}
+                  {officer.officerTitle && officer.officerTitle !== 'none'
+                    ? formatOfficerTitle(officer.officerTitle)
+                    : officer.isMainAdmin
+                    ? 'Main Admin'
+                    : 'Admin'}
                 </span>
               </div>
             ))}
@@ -219,6 +277,87 @@ export default function AgmReportView({
           </div>
         )}
       </div>
+
+      {/* GL TRIAL BALANCE & CASH SUMMARY */}
+      {data.trialBalance && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-l-4 border-primary pl-3.5">
+            <h3 className="font-display text-lg font-bold tracking-tight text-primary-text">
+              General Ledger Trial Balance (As at 31st Dec, {data.year || selectedYear})
+            </h3>
+            <span
+              className={`text-xs font-semibold px-3 py-1 rounded-full border ${
+                data.trialBalance.isBalanced
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                  : 'bg-red-500/10 text-red-500 border-red-500/20'
+              }`}
+            >
+              {data.trialBalance.isBalanced ? 'BALANCED (DR = CR)' : 'UNBALANCED'}
+            </span>
+          </div>
+
+          {data.receiptsAndPayments && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+              <div className="surface-card p-4">
+                <span className="text-xs text-tertiary-text">Opening Cash &amp; Bank</span>
+                <p className="text-base font-bold text-primary-text mt-1">
+                  {formatKobo(data.receiptsAndPayments.openingTotalKobo)}
+                </p>
+              </div>
+              <div className="surface-card p-4">
+                <span className="text-xs text-tertiary-text">Total Receipts (Dr.)</span>
+                <p className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                  {formatKobo(data.receiptsAndPayments.totalReceiptsKobo)}
+                </p>
+              </div>
+              <div className="surface-card p-4">
+                <span className="text-xs text-tertiary-text">Total Payments (Cr.)</span>
+                <p className="text-base font-bold text-amber-600 dark:text-amber-400 mt-1">
+                  {formatKobo(data.receiptsAndPayments.totalPaymentsKobo)}
+                </p>
+              </div>
+              <div className="surface-card p-4">
+                <span className="text-xs text-tertiary-text">Closing Cash &amp; Bank</span>
+                <p className="text-base font-bold text-primary mt-1">
+                  {formatKobo(data.receiptsAndPayments.closingTotalKobo)}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="surface-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-surface-lighter border-b border-[var(--hairline-border)] text-tertiary-text uppercase">
+                  <tr>
+                    <th className="px-4 py-2.5 text-left">Account</th>
+                    <th className="px-4 py-2.5 text-center">L/F</th>
+                    <th className="px-4 py-2.5 text-right">DR (₦)</th>
+                    <th className="px-4 py-2.5 text-right">CR (₦)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--hairline-border)] tabular-nums">
+                  {[...(data.trialBalance.incomeAndExpenditure || []), ...(data.trialBalance.statementOfFinancialPosition || [])].map((r: any) => (
+                    <tr key={r.code}>
+                      <td className="px-4 py-2 font-medium text-primary-text">{r.name}</td>
+                      <td className="px-4 py-2 text-center font-mono text-tertiary-text">{r.ledgerFolio}</td>
+                      <td className="px-4 py-2 text-right">{r.debitKobo > 0 ? formatKobo(r.debitKobo, false) : ''}</td>
+                      <td className="px-4 py-2 text-right">{r.creditKobo > 0 ? formatKobo(r.creditKobo, false) : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-emerald-500/10 border-t border-emerald-500/30 font-bold tabular-nums">
+                  <tr>
+                    <td colSpan={2} className="px-4 py-2.5">TOTAL</td>
+                    <td className="px-4 py-2.5 text-right">{formatKobo(data.trialBalance.totalDebitKobo)}</td>
+                    <td className="px-4 py-2.5 text-right">{formatKobo(data.trialBalance.totalCreditKobo)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SECTION 2: STATEMENT OF FINANCIAL POSITION (BALANCE SHEET) */}
       <div className="space-y-4">
